@@ -10,6 +10,7 @@ const {
   clipboard,
 } = require("electron");
 const path = require("node:path");
+const fs = require("node:fs");
 const readline = require("node:readline");
 const { openLibrary, cleanUrl } = require("./library.cjs");
 const { bindInspection, lookup } = require("./reputation.cjs");
@@ -36,7 +37,7 @@ if (
     "Partitions",
     "profile-" + engineId,
   );
-  require("node:fs").mkdirSync(dir, { recursive: true });
+  fs.mkdirSync(dir, { recursive: true });
   app.setPath("sessionData", dir);
 }
 function address(s) {
@@ -58,7 +59,12 @@ async function browse(p, root, node, proxy) {
   if (!p.lang) p = { ...p, lang: "zh-CN" };
   else if (p.lang === "system") p = { ...p, lang: "" };
   const profileDir = path.resolve(root, "Partitions", "profile-" + p.id);
-  if (path.relative(app.getPath("sessionData"), profileDir))
+  if (
+    path.relative(
+      fs.realpathSync.native(app.getPath("sessionData")),
+      fs.realpathSync.native(profileDir),
+    )
+  )
     throw Error("环境目录不匹配");
   const sess = session.defaultSession;
   let win;
