@@ -1,0 +1,774 @@
+const {
+  app,
+  BrowserWindow,
+  WebContentsView,
+  session,
+  safeStorage,
+  dialog,
+  Menu,
+  screen,
+  clipboard,
+} = require("electron");
+const path = require("node:path");
+const readline = require("node:readline");
+const { openLibrary, cleanUrl } = require("./library.cjs");
+const { bindInspection, lookup } = require("./reputation.cjs");
+const commands = new Map();
+const dispatch = (op) => commands.get(BrowserWindow.getFocusedWindow())?.(op);
+const preload = path.join(__dirname, "bridge.cjs");
+const manager = { show: () => process.stdout.write("manager\n") };
+let currentWindow,
+  quitting = false;
+app.commandLine.appendSwitch("lang", "zh-CN");
+function address(s) {
+  s = s.trim();
+  if (!s) return "about:blank";
+  if (!/^[a-z]+:\/\//i.test(s))
+    s = /^(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/.test(s)
+      ? "http://" + s
+      : /^[^\s/]+\.[^\s]+$/.test(s)
+        ? "https://" + s
+        : "https://www.google.com/search?q=" + encodeURIComponent(s);
+  const u = new URL(s);
+  if (!["https:", "http:"].includes(u.protocol))
+    throw Error("仅支持 HTTP 和 HTTPS");
+  return u.href;
+}
+const web = (url) => /^https?:\/\//i.test(url) || url === "about:blank";
+async function browse(p, root, node, proxy) {
+  if (!p.lang) p = { ...p, lang: "zh-CN" };
+  else if (p.lang === "system") p = { ...p, lang: "" };
+  const sess = session.fromPath(
+    path.join(root, "Partitions", "profile-" + p.id),
+  );
+  let win;
+  try {
+    await sess.setProxy(
+      proxy
+        ? {
+            mode: "fixed_servers",
+            proxyRules: "http://127.0.0.1:" + proxy.port,
+            proxyBypassRules: "<-loopback>",
+          }
+        : { mode: "direct" },
+    );
+    await sess.closeAllConnections();
+    sess.setPermissionRequestHandler((wc, perm, cb) => cb(false));
+    sess.setPermissionCheckHandler(() => false);
+    sess.setUserAgent(
+      sess.getUserAgent(),
+      p.lang || app.getPreferredSystemLanguages().join(","),
+    );
+    sess.webRequest.onBeforeSendHeaders((d, cb) => {
+      if (p.privacy) d.requestHeaders.DNT = "1";
+      if (p.lang)
+        d.requestHeaders["Accept-Language"] =
+          p.lang + "," + p.lang.split("-")[0] + ";q=0.9";
+      cb({ requestHeaders: d.requestHeaders });
+    });
+    const library = openLibrary(p.id);
+    const display = screen.getDisplayNearestPoint(
+      screen.getCursorScreenPoint(),
+    ).workArea;
+    const gap = Math.min(42, Math.floor(display.width * 0.025));
+    win = new BrowserWindow({
+      title: p.name,
+      x: display.x + gap,
+      y: display.y + gap,
+      width: display.width - 2 * gap,
+      height: display.height - 2 * gap,
+      minWidth: 670,
+      minHeight: 420,
+      titleBarStyle: process.platform === "darwin" ? "hiddenInset" : "default",
+      webPreferences: { preload, sandbox: true },
+    });
+    if (process.platform === "win32") win.setMenu(null);
+    currentWindow = win;
+    let tabs = [],
+      current;
+    let capturing = false;
+    win.sendPreview = async () => {
+      if (capturing || !current || current.wc.isDestroyed()) return;
+      capturing = true;
+      try {
+        const tab = current;
+        const img = await tab.wc.capturePage();
+        if (!img.isEmpty() && current === tab && !win.isDestroyed()) {
+          const thumb = img.resize({ width: 720, quality: "good" }).toJPEG(78);
+          process.stdout.write("preview:" + thumb.toString("base64") + "\n");
+        }
+      } catch {
+      } finally {
+        capturing = false;
+      }
+    };
+    let panel = "",
+      finding = false;
+    const recentlyClosed = [];
+    const tools = library.attach(win, sess, (op) => {
+      if (op === "forget") {
+        recentlyClosed.length = 0;
+        sync();
+      } else if (op === "close") setPanel("");
+      else fit();
+    });
+    let audit = node?.audit || null,
+      pendingAudit = null;
+    const auditController = new AbortController();
+    function checkExit() {
+      if (pendingAudit) return pendingAudit;
+      const signal = AbortSignal.any([
+        auditController.signal,
+        AbortSignal.timeout(25000),
+      ]);
+      pendingAudit = lookup(sess, signal)
+        .catch(() => ({ error: "出口检测失败", time: Date.now() }))
+        .then((result) => {
+          audit = result;
+          return result;
+        })
+        .finally(() => {
+          pendingAudit = null;
+          sync();
+        });
+      sync();
+      return pendingAudit;
+    }
+    const sync = () => {
+      if (!win.isDestroyed())
+        win.webContents.send("tabs", {
+          name: p.name,
+          panel,
+          finding,
+          color: p.color,
+          proxy: node?.name || "直连",
+          checking: !!pendingAudit,
+          audit: audit && {
+            score: audit.score,
+            ip: audit.ip,
+            city: audit.city,
+            country: audit.country,
+            code: audit.code,
+            network: audit.network,
+            latency: audit.latency,
+            error: audit.error,
+            time: audit.time,
+            mismatch: audit.mismatch,
+          },
+          current: current?.id,
+          tabs: tabs.map((t) => ({
+            id: t.id,
+            title: t.title,
+            url: t.url,
+            error: t.error,
+            loading: t.loading,
+            muted: t.wc.isAudioMuted(),
+            pinned: t.pinned,
+          })),
+        });
+    };
+    const fit = () => {
+      if (current && !win.isDestroyed()) {
+        const [width, height] = win.getContentSize();
+        const y = 90 + (library.data.bar ? 34 : 0) + (finding ? 40 : 0);
+        current.view.setBounds({
+          x: 0,
+          y,
+          width: width - (panel ? Math.min(390, Math.floor(width * 0.48)) : 0),
+          height: Math.max(1, height - y),
+        });
+      }
+    };
+    function setPanel(key, edit) {
+      panel = key;
+      fit();
+      sync();
+      if (panel) win.webContents.focus();
+      else current?.wc.focus();
+      win.webContents.send("panel", { key, edit });
+    }
+    function findBar(open) {
+      finding = open;
+      fit();
+      sync();
+      if (open) {
+        win.webContents.focus();
+        win.webContents.send("findFocus");
+      } else {
+        current?.wc.stopFindInPage("clearSelection");
+        current?.wc.focus();
+      }
+    }
+    const select = (t) => {
+      if (!t) return;
+      if (finding) findBar(false);
+      if (current) current.view.setVisible(false);
+      current = t;
+      fit();
+      t.view.setVisible(true);
+      t.wc.focus();
+      sync();
+    };
+    const close = (t) => {
+      if (!t || !tabs.includes(t)) return;
+      if (tabs.length === 1) return win.close();
+      const i = tabs.indexOf(t);
+      if (i < 0) return;
+      if (cleanUrl(t.url)) {
+        recentlyClosed.unshift(t.url);
+        recentlyClosed.splice(30);
+      }
+      tabs.splice(i, 1);
+      if (t === current) select(tabs[Math.min(i, tabs.length - 1)]);
+      win.contentView.removeChildView(t.view);
+      t.wc.close();
+      sync();
+    };
+    function navigate(t, url) {
+      try {
+        t.error = "";
+        t.url = address(url);
+        t.wc.loadURL(t.url).catch(() => {});
+      } catch {
+        t.error = "无效网址";
+        sync();
+      }
+    }
+    const add = async (url) => {
+      const view = new WebContentsView({
+        webPreferences: {
+          session: sess,
+          preload: path.join(__dirname, "inspect-bridge.cjs"),
+          sandbox: true,
+          contextIsolation: true,
+          nodeIntegration: false,
+        },
+      });
+      const wc = view.webContents,
+        t = { view, wc, id: wc.id, title: "新标签页", url: "" };
+      bindInspection(wc, checkExit);
+      if (proxy || p.privacy)
+        wc.setWebRTCIPHandlingPolicy("disable_non_proxied_udp");
+      win.contentView.addChildView(view);
+      tabs.push(t);
+      select(t);
+      wc.setWindowOpenHandler(({ url }) => {
+        if (web(url)) add(url);
+        return { action: "deny" };
+      });
+      for (const event of ["will-navigate", "will-redirect"])
+        wc.on(event, (e, u) => {
+          if (!web(u)) e.preventDefault();
+        });
+      wc.on("will-attach-webview", (e) => e.preventDefault());
+      wc.on("page-title-updated", (_, title) => {
+        t.title = title;
+        tools.title(t);
+        sync();
+      });
+      function commit(u) {
+        t.url = u.startsWith("file:") ? "" : u;
+        tools.visit(t, u);
+        sync();
+      }
+      wc.on("did-navigate", (_, u, status) => {
+        if (status >= 0 || u.startsWith("file:")) commit(u);
+      });
+      wc.on("did-navigate-in-page", (_, u, main) => {
+        if (main) {
+          commit(u);
+          tools.title(t);
+        }
+      });
+      wc.on("found-in-page", (_, res) => {
+        if (current === t && finding)
+          win.webContents.send("found", {
+            count: res.matches,
+            index: res.activeMatchOrdinal,
+          });
+      });
+      wc.on("did-finish-load", () => {
+        t.title = wc.getTitle() || t.url || "新标签页";
+        tools.title(t);
+        sync();
+      });
+      wc.on("did-start-loading", () => {
+        t.loading = true;
+        t.error = "";
+        sync();
+      });
+      wc.on("did-stop-loading", () => {
+        t.loading = false;
+        sync();
+      });
+      wc.on("did-fail-load", (_, code, msg, u, main) => {
+        if (main && code !== -3) {
+          t.error = msg;
+          sync();
+        }
+      });
+      wc.on("context-menu", (_, d) =>
+        Menu.buildFromTemplate([
+          ...(web(d.linkURL)
+            ? [{ label: "在新标签打开", click: () => add(d.linkURL) }]
+            : []),
+          ...(cleanUrl(d.linkURL)
+            ? [
+                {
+                  label: "复制链接地址",
+                  click: () => clipboard.writeText(d.linkURL),
+                },
+              ]
+            : []),
+          {
+            label: "后退",
+            enabled: wc.navigationHistory.canGoBack(),
+            click: () => wc.navigationHistory.goBack(),
+          },
+          {
+            label: "前进",
+            enabled: wc.navigationHistory.canGoForward(),
+            click: () => wc.navigationHistory.goForward(),
+          },
+          { label: "重新加载", click: () => wc.reload() },
+          {
+            label: "收藏此页",
+            enabled: !!cleanUrl(t.url),
+            click: () => act("star"),
+          },
+          { type: "separator" },
+          { label: "复制", role: "copy" },
+          { label: "粘贴", role: "paste" },
+          { label: "全选", role: "selectAll" },
+        ]).popup({ window: win }),
+      );
+      wc.on("before-input-event", shortcut);
+      try {
+        await wc.loadFile("start.html");
+        if (p.zone || p.lang || p.theme) {
+          wc.debugger.attach("1.3");
+          if (p.theme)
+            await wc.debugger.sendCommand("Emulation.setEmulatedMedia", {
+              features: [{ name: "prefers-color-scheme", value: p.theme }],
+            });
+          if (p.zone)
+            await wc.debugger.sendCommand("Emulation.setTimezoneOverride", {
+              timezoneId: p.zone,
+            });
+          if (p.lang)
+            await wc.debugger.sendCommand("Emulation.setUserAgentOverride", {
+              userAgent: "",
+              acceptLanguage: p.lang + "," + p.lang.split("-")[0],
+            });
+          if (p.lang)
+            await wc.debugger.sendCommand("Emulation.setLocaleOverride", {
+              locale: p.lang,
+            });
+        }
+        if (url === "about:blank" && !wc.isDestroyed())
+          await wc.loadFile("start.html", { hash: "check" });
+        else if (!wc.isDestroyed() && url) navigate(t, url);
+        else if (!win.isDestroyed() && current === t) {
+          win.webContents.focus();
+          win.webContents.send("location");
+        }
+      } catch {
+        t.error = "语言或时区设置失败";
+        sync();
+      }
+    };
+    function shortcut(e, k) {
+      if (k.type !== "keyDown" || !current) return;
+      const key = k.key.toLowerCase();
+      let op;
+      if (key === "escape")
+        op = finding ? "closeFind" : panel ? "dismiss" : undefined;
+      if (process.platform === "darwin" ? k.meta : k.control) {
+        op = k.shift
+          ? {
+              t: "restore",
+              b: "bar",
+              j: "downloads",
+              "]": "next",
+              "[": "prev",
+              "}": "next",
+              "{": "prev",
+              "=": "larger",
+              "+": "larger",
+              r: "hardReload",
+            }[key]
+          : {
+              l: "location",
+              t: "add",
+              w: "close",
+              r: "reload",
+              "[": "back",
+              "]": "forward",
+              d: "star",
+              y: "history",
+              f: "find",
+              p: "print",
+              j: "downloads",
+              "=": "larger",
+              "-": "smaller",
+              0: "reset",
+            }[key];
+        if (k.alt && key === "b") op = "bookmarks";
+        if (/^[1-9]$/.test(key)) {
+          e.preventDefault();
+          select(key === "9" ? tabs.at(-1) : tabs[+key - 1]);
+          return;
+        }
+      }
+      if (k.control && key === "tab") op = k.shift ? "prev" : "next";
+      if (op) {
+        e.preventDefault();
+        act(op);
+      }
+    }
+    win.on("resize", fit);
+    win.webContents.on("before-input-event", shortcut);
+    win.webContents.on("will-navigate", (e) => e.preventDefault());
+    win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+    win.webContents.ipc.on("action", (e, op, arg) => {
+      if (e.senderFrame !== win.webContents.mainFrame || !current) return;
+      act(op, arg);
+    });
+    function act(op, arg) {
+      if (win.isDestroyed() || !current) return;
+      const t = tabs.find((t) => t.id === arg);
+      const wc = current.wc;
+      if (op === "select") select(t);
+      if (op === "add") add("");
+      if (op === "close") close(t || (!arg && current));
+      if (op === "go" && typeof arg === "string" && arg.trim())
+        navigate(current, arg);
+      if (op === "newUrl" && cleanUrl(arg)) add(arg);
+      if (op === "back") wc.navigationHistory.goBack();
+      if (op === "forward") wc.navigationHistory.goForward();
+      if (op === "reload") wc.reload();
+      if (op === "stop") wc.stop();
+      if (op === "hardReload") wc.reloadIgnoringCache();
+      if (op === "home")
+        p.home ? navigate(current, p.home) : wc.loadFile("start.html");
+      if (op === "measure") void checkExit();
+      if (op === "inspect" || op === "ip") add("about:blank");
+      if (op === "location") {
+        win.webContents.focus();
+        win.webContents.send("location");
+      }
+      if (op === "restore" && recentlyClosed.length)
+        add(recentlyClosed.shift());
+      if (op === "next" || op === "prev")
+        select(
+          tabs[
+            (tabs.indexOf(current) + (op === "next" ? 1 : -1) + tabs.length) %
+              tabs.length
+          ],
+        );
+      if (op === "star") {
+        const url = cleanUrl(wc.getURL());
+        if (!url) return tools.toast("请先打开一个网页");
+        const match = library.data.bookmarks.find((b) => b.url === url);
+        setPanel(
+          "edit",
+          match || { url, title: wc.getTitle() || url, folder: "" },
+        );
+      }
+      if (op === "editMark")
+        setPanel(
+          "edit",
+          library.data.bookmarks.find((b) => b.id === arg),
+        );
+      if (["bookmarks", "history", "downloads"].includes(op))
+        setPanel(panel === op ? "" : op);
+      if (op === "dismiss") setPanel("");
+      if (op === "print") wc.print();
+      if (op === "find") findBar(true);
+      if (op === "closeFind") findBar(false);
+      if (op === "query") {
+        if (arg.text)
+          wc.findInPage(arg.text, {
+            forward: arg.forward !== false,
+            findNext: !arg.next,
+          });
+        else wc.stopFindInPage("clearSelection");
+      }
+      if (["larger", "smaller", "reset"].includes(op)) {
+        const factor =
+          op === "reset"
+            ? 1
+            : Math.max(
+                0.3,
+                Math.min(
+                  4,
+                  wc.getZoomFactor() + (op === "larger" ? 0.1 : -0.1),
+                ),
+              );
+        wc.setZoomFactor(factor);
+        tools.toast("缩放 " + Math.round(factor * 100) + "%");
+      }
+      if (op === "menu") {
+        const entry = (label, command, shortcut) => ({
+          label,
+          click: () => act(command),
+          accelerator: shortcut,
+        });
+        Menu.buildFromTemplate([
+          entry("新标签页", "add", "CmdOrCtrl+T"),
+          {
+            ...entry("重新打开关闭的标签页", "restore", "CmdOrCtrl+Shift+T"),
+            enabled: !!recentlyClosed.length,
+          },
+          { type: "separator" },
+          entry("收藏此页", "star", "CmdOrCtrl+D"),
+          {
+            ...entry("显示书签栏", "bar", "CmdOrCtrl+Shift+B"),
+            type: "checkbox",
+            checked: library.data.bar,
+          },
+          entry("书签管理", "bookmarks", "CmdOrCtrl+Alt+B"),
+          entry("历史记录", "history", "CmdOrCtrl+Y"),
+          entry("下载内容", "downloads", "CmdOrCtrl+Shift+J"),
+          { type: "separator" },
+          entry("页内查找", "find", "CmdOrCtrl+F"),
+          entry("打印", "print", "CmdOrCtrl+P"),
+          entry("放大", "larger"),
+          entry("缩小", "smaller"),
+          entry("实际大小", "reset"),
+          { type: "separator" },
+          entry("检查当前环境", "inspect"),
+          { label: "环境管理", click: () => manager.show() },
+        ]).popup({ window: win });
+      }
+      if (op === "tabMenu" && t) {
+        Menu.buildFromTemplate([
+          { label: "复制标签页", click: () => add(t.url) },
+          {
+            label: t.pinned ? "取消固定" : "固定标签页",
+            click: () => {
+              t.pinned = !t.pinned;
+              tabs.sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned));
+              sync();
+            },
+          },
+          {
+            label: t.wc.isAudioMuted() ? "取消静音" : "静音标签页",
+            click: () => {
+              t.wc.setAudioMuted(!t.wc.isAudioMuted());
+              sync();
+            },
+          },
+          {
+            label: "关闭其他标签页",
+            click: () => {
+              for (const other of [...tabs])
+                if (other !== t && !other.pinned) close(other);
+            },
+          },
+          { label: "关闭此标签页", click: () => close(t) },
+        ]).popup({ window: win });
+      }
+      if (op === "markMenu") {
+        const b = library.data.bookmarks.find((b) => b.id === arg);
+        if (b)
+          Menu.buildFromTemplate([
+            { label: "在新标签打开", click: () => add(b.url) },
+            { label: "编辑书签", click: () => setPanel("edit", b) },
+            { label: "复制链接", click: () => clipboard.writeText(b.url) },
+            { label: "删除书签", click: () => act("deleteMark", arg) },
+          ]).popup({ window: win });
+      }
+      if (op === "folder") {
+        const marks = library.data.bookmarks.filter((b) => b.folder === arg);
+        if (marks.length)
+          Menu.buildFromTemplate(
+            marks.map((b) => ({
+              label: b.title.slice(0, 100),
+              click: () => navigate(current, b.url),
+            })),
+          ).popup({ window: win });
+      }
+      if (
+        op === "bar" ||
+        [
+          "bookmark",
+          "moveMark",
+          "deleteMark",
+          "deleteVisit",
+          "clearHistory",
+          "importMarks",
+          "exportMarks",
+          "clearDownloads",
+          "deleteDownload",
+          "reveal",
+          "pause",
+          "cancelDownload",
+        ].includes(op)
+      )
+        tools
+          .action(op, arg)
+          .catch(() => tools.toast("操作失败，请检查文件和权限"));
+    }
+    commands.set(win, act);
+    win.on("close", (e) => {
+      if (
+        !quitting &&
+        library.data.downloads.some((d) => d.active) &&
+        dialog.showMessageBoxSync(win, {
+          message: "还有文件正在下载，关闭环境会中断下载。",
+          buttons: ["继续下载", "关闭环境"],
+          cancelId: 0,
+        }) === 0
+      )
+        e.preventDefault();
+    });
+    win.on("closed", () => {
+      auditController.abort();
+      commands.delete(win);
+      for (const t of tabs) if (!t.wc.isDestroyed()) t.wc.close();
+      sess.flushStorageData();
+      sess.cookies.flushStore();
+    });
+    await win.loadFile("browser.html");
+    tools.notify();
+    await add(p.home);
+  } catch (e) {
+    win?.destroy();
+
+    throw e;
+  }
+}
+
+app.on("window-all-closed", () => app.quit());
+app.on("before-quit", () => {
+  quitting = true;
+});
+app
+  .whenReady()
+  .then(async () => {
+    if (process.argv.includes("--chromier-migrate")) {
+      const chunks = [];
+      for await (const bytes of process.stdin) chunks.push(bytes);
+      const payload = safeStorage.decryptString(
+        Buffer.from(Buffer.concat(chunks).toString(), "base64"),
+      );
+      if (!Array.isArray(JSON.parse(payload))) throw Error();
+      process.stdout.write(payload, () => app.exit(0));
+      return;
+    }
+    const items = (rows) => rows.map(([label, role]) => ({ label, role }));
+    const commandItems = (rows) =>
+      rows.map(([label, op]) => ({ label, click: () => dispatch(op) }));
+    Menu.setApplicationMenu(
+      Menu.buildFromTemplate([
+        {
+          label: "Chromier",
+          submenu: items([
+            ["关于 Chromier", "about"],
+            ["隐藏 Chromier", "hide"],
+            ["隐藏其他应用", "hideOthers"],
+            ["显示全部", "unhide"],
+            ["退出 Chromier", "quit"],
+          ]),
+        },
+        {
+          label: "文件",
+          submenu: [
+            ...commandItems([
+              ["新标签页", "add"],
+              ["重新打开关闭的标签页", "restore"],
+              ["打印…", "print"],
+            ]),
+            { label: "显示环境管理", click: () => manager?.show() },
+            {
+              label: "关闭窗口",
+              accelerator: "Shift+CmdOrCtrl+W",
+              click: () => BrowserWindow.getFocusedWindow()?.close(),
+            },
+          ],
+        },
+        {
+          label: "编辑",
+          submenu: items([
+            ["撤销", "undo"],
+            ["重做", "redo"],
+            ["剪切", "cut"],
+            ["复制", "copy"],
+            ["粘贴", "paste"],
+            ["全选", "selectAll"],
+          ]),
+        },
+        {
+          label: "书签",
+          submenu: commandItems([
+            ["收藏此页", "star"],
+            ["显示或隐藏书签栏", "bar"],
+            ["书签管理", "bookmarks"],
+            ["导入书签…", "importMarks"],
+            ["导出书签…", "exportMarks"],
+          ]),
+        },
+        {
+          label: "历史记录",
+          submenu: commandItems([
+            ["浏览历史", "history"],
+            ["恢复关闭的标签页", "restore"],
+            ["下载内容", "downloads"],
+            ["清除历史记录…", "clearHistory"],
+          ]),
+        },
+        {
+          label: "显示",
+          submenu: [
+            ...commandItems([
+              ["页内查找", "find"],
+              ["实际大小", "reset"],
+              ["放大", "larger"],
+              ["缩小", "smaller"],
+            ]),
+            { label: "切换全屏", role: "togglefullscreen" },
+          ],
+        },
+        {
+          label: "窗口",
+          submenu: items([
+            ["最小化", "minimize"],
+            ["缩放", "zoom"],
+            ["全部置于顶层", "front"],
+          ]),
+        },
+      ]),
+    );
+
+    const lines = readline.createInterface({ input: process.stdin });
+    let opened = false;
+    lines.on("close", () => app.quit());
+    lines.on("line", async (line) => {
+      if (line === "preview") return currentWindow?.sendPreview?.();
+      if (line === "close") return currentWindow?.close();
+      if (line === "show") {
+        currentWindow?.show();
+        currentWindow?.focus();
+        return;
+      }
+      if (opened) return;
+      opened = true;
+      try {
+        const { profile, root, name, port, audit } = JSON.parse(line);
+        if (!/^[a-f0-9-]{36}$/i.test(profile.id) || !path.isAbsolute(root))
+          throw Error();
+        process.env.CHROMIER_LIBRARY_ROOT = root;
+        await browse(
+          profile,
+          root,
+          port ? { name, audit } : null,
+          port ? { port } : null,
+        );
+        process.stdout.write("ready\n");
+      } catch {
+        process.stdout.write("error\n", () => app.exit(1));
+      }
+    });
+  })
+  .catch(() => app.exit(1));

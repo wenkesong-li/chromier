@@ -1,0 +1,6 @@
+Chromier bundles an unmodified sing-box 1.14.6 executable as an independent program.
+Copyright and GPL-3.0-or-later terms are in LICENSE and COPYING in this directory.
+Upstream release https://github.com/SagerNet/sing-box/releases/tag/v1.14.6
+Corresponding source https://github.com/SagerNet/sing-box/tree/a713aee3058f97f3facc98e85244a3e73c82dca1
+The Chromier release also includes the corresponding source archive.
+Platform archive digests are pinned in scripts/prepare.mjs.

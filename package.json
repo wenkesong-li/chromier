@@ -1,0 +1,69 @@
+{
+  "name": "chromier",
+  "productName": "Chromier",
+  "version": "0.5.0",
+  "private": true,
+  "main": "main.cjs",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "start": "npm run pack && open dist/0.5.0/mac-arm64/Chromier.app",
+    "pack": "npm run check && npm run build && bash package.sh",
+    "check": "tsc --noEmit --jsx react-jsx --target es2022 --moduleResolution bundler --module esnext --skipLibCheck --strict false ui.tsx",
+    "prepare:proxy": "node scripts/prepare.mjs",
+    "pack:win": "npm run check && npm run build && powershell -NoProfile -File scripts/windows.ps1"
+  },
+  "build": {
+    "appId": "local.chromier.engine",
+    "files": [
+      "main.cjs",
+      "library.cjs",
+      "bridge.cjs",
+      "inspect-bridge.cjs",
+      "reputation.cjs",
+      "scoring.cjs",
+      "intelligence.cjs",
+      "ui.js",
+      "browser.html",
+      "start.html",
+      "style.css",
+      "mark.svg",
+      "inspect.js"
+    ],
+    "extraResources": [],
+    "mac": {
+      "icon": "icon.icns",
+      "identity": null,
+      "category": "public.app-category.productivity",
+      "extendInfo": {
+        "CFBundleDevelopmentRegion": "zh_CN"
+      }
+    },
+    "electronDist": "node_modules/electron/dist",
+    "directories": {
+      "output": "dist/engine-build"
+    },
+    "win": {
+      "icon": "src-tauri/icons/icon.ico",
+      "target": [
+        "dir"
+      ]
+    }
+  },
+  "dependencies": {
+    "htmlparser2": "^10.1.0",
+    "mmdb-lib": "^3.0.5"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2",
+    "lucide-react": "^1.94.0",
+    "playwright-core": "^1.66.1",
+    "prettier": "^3.10.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^7.1.2"
+  }
+}

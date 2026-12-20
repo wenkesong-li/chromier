@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="512" height="512">
+<title>Chromier</title>
+<defs>
+  <linearGradient id="base" x1="0" y1="0" x2=".84" y2="1"><stop stop-color="#7d76ff"/><stop offset=".55" stop-color="#5145db"/><stop offset="1" stop-color="#2c2096"/></linearGradient>
+  <linearGradient id="mint" x1="0" y1="1" x2="1" y2="0"><stop stop-color="#65e8e2"/><stop offset="1" stop-color="#cbfff3"/></linearGradient>
+</defs>
+<rect x="2" y="2" width="124" height="124" rx="31" fill="url(#base)"/>
+<g fill="none" stroke="#fff" stroke-width="6.4" stroke-linecap="round">
+<path d="M29 37C47 13 83 14 101 39"/>
+<path d="M21 68C23 25 80 15 97 53C100 60 100 68 105 73"/>
+<path d="M24 83C34 76 29 58 40 49C53 35 76 36 86 52C93 63 89 74 102 84"/>
+<path d="M32 93C45 81 39 67 47 58C56 46 74 48 79 63C82 74 81 84 95 94"/>
+<path d="M42 100C46 95 50 88 51 82"/>
+<path stroke="url(#mint)" stroke-width="7.2" d="M52 70C53 59 67 57 69 69C71 81 72 94 84 102"/>
+<path stroke="url(#mint)" d="M53 106C60 97 61 86 61 76"/>
+<path d="M65 104L69 108" stroke="url(#mint)"/>
+</g></svg>

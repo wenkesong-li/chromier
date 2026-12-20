@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.codegraph/
+ui.js
+.DS_Store
+vendor/sing-box
+
+/src-tauri/target/
+/src-tauri/gen/
+/web-dist/
+vendor/sing-box.exe

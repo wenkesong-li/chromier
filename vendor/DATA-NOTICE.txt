@@ -1,0 +1,5 @@
+OpenASN core snapshot 2026-12-20. https://github.com/openasn/openasn
+Unmodified openasn.mmdb, SHA256 ed3d50078e0e568cc48a3be3c87364e220087cadf35471de491c68b751c26520
+See OpenASN-NOTICE.txt for source acknowledgements and licenses.
+IPsum daily feed https://github.com/stamparm/ipsum (Unlicense), bundled snapshot compressed with gzip. Source timestamp in file header.
+ASN-DROP is fetched at runtime. https://www.spamhaus.org/drop/terms/

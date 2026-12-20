@@ -1,0 +1,508 @@
+<!doctype html>
+<html lang="zh">
+  <meta charset="utf-8" /><meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'none';style-src 'unsafe-inline';script-src 'self';img-src 'self';form-action https://www.google.com"
+  /><title>新标签页</title
+  ><style>
+    body {
+      margin: 0;
+      display: grid;
+      place-items: center;
+      height: 88vh;
+      background:
+        radial-gradient(ellipse at top, #eef0ff, transparent 63%), #fafbfe;
+      color: #242641;
+      font:
+        16px -apple-system,
+        sans-serif;
+    }
+    main {
+      text-align: center;
+      width: min(540px, 80vw);
+    }
+    h1 {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 15px;
+      letter-spacing: -1.8px;
+      font-size: 40px;
+      margin: 0 0 35px;
+    }
+    img {
+      width: 56px;
+    }
+    form {
+      display: flex;
+      background: white;
+      padding: 7px;
+      border-radius: 18px;
+      border: 1px solid #dce1ef;
+      box-shadow: 0 9px 30px #2735680c;
+    }
+    form:focus-within {
+      border-color: #7064e3;
+    }
+    input {
+      outline: none;
+      border: none;
+      background: none;
+      padding: 12px 15px;
+      flex: 1;
+      font-size: 15px;
+    }
+    button {
+      color: white;
+      background: #554ad6;
+      border: 0;
+      border-radius: 12px;
+      width: 44px;
+      font-size: 21px;
+      cursor: pointer;
+    }
+    p {
+      color: #788099;
+      font-size: 13px;
+      margin: 22px;
+    }
+    kbd {
+      padding: 3px 6px;
+      border: 1px solid #dadcec;
+      border-radius: 5px;
+    }
+    details {
+      margin-top: 30px;
+      color: #57617b;
+      font-size: 13px;
+    }
+    summary {
+      cursor: pointer;
+      color: #534cbe;
+    }
+    body {
+      min-height: 100vh;
+      background-repeat: no-repeat;
+    }
+    body:has(#check[open]) {
+      display: block;
+      background: #0a0b0e;
+      color: #f3f5f8;
+      height: auto;
+      padding: 22px 0;
+      box-sizing: border-box;
+    }
+    body:has(#check[open]) main {
+      width: min(1080px, 94vw);
+      margin: auto;
+    }
+    body:has(#check[open]) h1 {
+      font-size: 21px;
+      letter-spacing: -0.6px;
+      justify-content: start;
+      gap: 9px;
+      margin: 0 0 20px;
+    }
+    body:has(#check[open]) img {
+      width: 30px;
+    }
+    body:has(#check[open]) form,
+    body:has(#check[open]) main > p {
+      display: none;
+    }
+    #check[open] {
+      margin: 0;
+      color: #e7e9ef;
+      text-align: left;
+      font-size: 14px;
+      --border: #2b2d34;
+      --muted: #a5a8b6;
+    }
+    #check[open] > summary {
+      float: right;
+      margin-top: -46px;
+      color: #bfc3ce;
+    }
+    .report {
+      border: 1px solid var(--border);
+      background: #111216;
+      border-radius: 12px;
+      overflow: hidden;
+    }
+    .top,
+    .line,
+    footer,
+    .grade {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .top {
+      padding: 22px 26px;
+      background: linear-gradient(#13201c, #111216);
+      border-bottom: 1px solid var(--border);
+    }
+    #ip {
+      font:
+        600 clamp(18px, 2.45vw, 32px) ui-monospace,
+        monospace;
+      user-select: all;
+      overflow-wrap: anywhere;
+      letter-spacing: -1px;
+    }
+    .badge {
+      background: #16392e;
+      color: #68e2ab;
+      padding: 5px 9px;
+      border-radius: 5px;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .badge:empty {
+      display: none;
+    }
+    #version {
+      background: #2056c0;
+      color: white;
+    }
+    #check button {
+      width: auto;
+      height: 34px;
+      padding: 0 12px;
+      background: #22242b;
+      border: 1px solid #393c46;
+      font-size: 13px;
+      border-radius: 7px;
+    }
+    #check button:hover {
+      background: #343740;
+    }
+    #check button:disabled {
+      opacity: 0.55;
+    }
+    #check #refresh {
+      margin-left: auto;
+      background: #087d4c;
+      border-color: #169a62;
+    }
+    .columns {
+      display: grid;
+      grid-template-columns: 1fr 1.06fr;
+    }
+    section {
+      padding: 23px 26px;
+      min-width: 0;
+    }
+    section + section {
+      border-left: 1px solid var(--border);
+    }
+    h2 {
+      font-size: 16px;
+      margin: 0;
+    }
+    .line {
+      justify-content: space-between;
+    }
+    #source {
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .grade {
+      margin: 20px 0 28px;
+      gap: 22px;
+      flex-wrap: nowrap;
+    }
+    #score {
+      font:
+        700 78px/1 ui-rounded,
+        -apple-system,
+        sans-serif;
+      letter-spacing: -4px;
+      color: var(--tone);
+    }
+    #grade {
+      color: var(--tone);
+      font-size: 17px;
+    }
+    #check p {
+      font-size: 13px;
+      line-height: 1.65;
+      margin: 6px 0 0;
+      color: var(--muted);
+    }
+    #scale {
+      margin: 0 9px 28px;
+    }
+    .track {
+      position: relative;
+      height: 11px;
+      border-radius: 8px;
+      background: linear-gradient(
+        to right,
+        #ef4148 0 16.667%,
+        #fa8126 16.667% 33.333%,
+        #f4be27 33.333% 50%,
+        #93c92d 50% 66.667%,
+        #25c976 66.667% 83.333%,
+        #048855 83.333%
+      );
+    }
+    #pin {
+      position: absolute;
+      left: var(--pos);
+      top: 50%;
+      transform: translate(-50%, -50%);
+      width: 13px;
+      height: 13px;
+      border: 2px solid white;
+      background: var(--tone);
+      border-radius: 50%;
+      box-shadow: 0 0 0 6px #ffffff24;
+    }
+    #scale.off .track {
+      filter: grayscale(1);
+      opacity: 0.45;
+    }
+    #scale.off #pin {
+      display: none;
+    }
+    .ticks {
+      height: 27px;
+      position: relative;
+    }
+    .ticks span {
+      position: absolute;
+      top: 7px;
+      transform: translateX(-50%);
+      font:
+        12px ui-monospace,
+        monospace;
+      color: #999dab;
+    }
+    .levels {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      text-align: center;
+      font-size: 12px;
+      color: #adb0bc;
+    }
+    .levels b {
+      font-weight: 400;
+    }
+    .levels .active {
+      color: var(--tone);
+      font-weight: 700;
+    }
+    dl {
+      margin: 0;
+      display: grid;
+      grid-template-columns: 98px 1fr;
+      font-size: 14px;
+    }
+    dd,
+    dt {
+      margin: 0;
+      padding: 12px 0;
+      line-height: 1.48;
+      border-bottom: 1px solid #25272e;
+      overflow-wrap: anywhere;
+    }
+    dt {
+      color: var(--muted);
+    }
+    dd {
+      user-select: text;
+    }
+    #flags {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px 20px;
+      border-top: 1px solid var(--border);
+      padding-top: 20px;
+    }
+    #flags div {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      font-size: 13px;
+    }
+    #flags span {
+      color: var(--muted);
+    }
+    #flags b {
+      color: #58d99a;
+      font-weight: 500;
+    }
+    #flags .bad {
+      color: #fb995c;
+    }
+    #flags .unknown {
+      color: #a3a7b6;
+    }
+    footer {
+      justify-content: space-between;
+      padding: 14px 26px;
+      background: #191a20;
+      border-top: 1px solid var(--border);
+      font-size: 12px;
+      color: #c6c9d0;
+    }
+    #check .more {
+      margin: 16px 0 0;
+      padding: 16px 24px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      color: inherit;
+      background: #111216;
+    }
+    .more summary {
+      color: #e3e5ef;
+      font-size: 14px;
+    }
+    #local {
+      margin-top: 10px;
+      grid-template-columns: 120px 1fr;
+    }
+    #status {
+      line-height: 1.6;
+    }
+    @media (max-width: 900px) {
+      .columns {
+        grid-template-columns: 1fr;
+      }
+      section + section {
+        border-left: 0;
+        border-top: 1px solid var(--border);
+      }
+    }
+    #breakdown > div {
+      display: grid;
+      grid-template-columns: 112px 1fr 84px;
+      gap: 16px;
+      padding: 11px 0;
+      border-bottom: 1px solid var(--border);
+      align-items: center;
+    }
+    #breakdown span {
+      color: var(--muted);
+    }
+    #breakdown strong {
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+    #breakdown .na {
+      color: #9399ab;
+    }
+    #breakdown .deducted {
+      color: #f7b65d;
+    }
+    #breakdown .complete {
+      color: #58d99a;
+    }
+    #check #calc {
+      color: #fafbff;
+      margin-top: 14px;
+    }
+    #source {
+      white-space: nowrap;
+    }
+  </style>
+  <main>
+    <h1><img src="mark.svg" />Chromier</h1>
+    <form action="https://www.google.com/search">
+      <input
+        name="q"
+        placeholder="搜索 Google"
+        required
+        autocomplete="off"
+      /><button>→</button>
+    </form>
+    <p>按 <kbd>⌘ L</kbd> 输入网址　 <kbd>⌘ T</kbd> 新建标签页</p>
+    <details id="check">
+      <summary>检查当前环境</summary>
+      <div class="report">
+        <div class="top">
+          <span class="badge" id="version"></span><strong id="ip"></strong>
+          <button id="mask">隐藏</button><button id="copy">复制 IP</button>
+          <span class="badge" id="native"></span
+          ><span class="badge" id="type"></span>
+          <button id="refresh">重新检测</button>
+        </div>
+        <div class="columns">
+          <section>
+            <div class="line">
+              <h2>IP 纯净度</h2>
+              <span id="source"></span>
+            </div>
+            <div class="grade">
+              <strong id="score">—</strong>
+              <div>
+                <b id="grade"></b>
+                <p id="note"></p>
+              </div>
+            </div>
+            <div
+              id="scale"
+              class="off"
+              role="meter"
+              aria-label="纯净度评分"
+              aria-valuemin="0"
+              aria-valuemax="100"
+            >
+              <div class="track"><span id="pin"></span></div>
+              <div class="ticks"></div>
+              <div class="levels">
+                <b>高风险</b><b>中风险</b><b>低风险</b><b>正常</b><b>纯净</b
+                ><b>极纯净</b>
+              </div>
+            </div>
+            <div id="flags"></div>
+          </section>
+          <section><dl id="network"></dl></section>
+        </div>
+        <footer>
+          <div id="status" role="status"></div>
+          <span>定位仅为估算 · 评分不保证账号安全</span>
+        </footer>
+      </div>
+      <details class="more" id="reasons" open hidden>
+        <summary>评分明细 · 8 个维度</summary>
+        <div id="breakdown"></div>
+        <p id="calc"></p>
+        <p id="provenance"></p>
+      </details>
+      <details class="more">
+        <summary>浏览器环境</summary>
+        <dl id="local"></dl>
+      </details>
+      <details class="more">
+        <summary>数据源状态与评分说明</summary>
+        <p id="diagnosis"></p>
+        <p>
+          IPQuery、ipwho.is、IP2Location 和备用的 IP.SB
+          分别查询当前出口。不同出口不合并。RIPEstat 接收出口 IP
+          查询登记地，登记地区和定位不符不代表恶意行为。IPsum、Tor、ASN-DROP
+          名单在本地比对，使用时按需下载完整更新。OpenASN
+          用于本地分类，运营商地址无法证明是个人家宽。
+        </p>
+        <p>
+          纯净度从 100 分扣除各项损失和缺失权重的 30%，按整数显示。名单命中
+          1、2、3 个及以上分别扣 6、16、25 分，历史快照每次命中扣 5
+          分，当前已命中时不重复扣。Tor、代理、VPN、机房按最高一项扣
+          25、20、14、7 分。
+        </p>
+        <p>
+          ASN 名单命中、至少 3 份名单命中或 Tor、2
+          份名单命中、代理、VPN、机房的总分上限分别为
+          19、29、49、59、69、79。取最低上限。分数反映本地策略，未经平台风控数据校准。
+        </p>
+        <p>
+          覆盖率按有效维度权重计算。至少两个来源确认同一出口且覆盖达到
+          50%，有网络分类和匿名证据，或同时具备黑名单、代理复核和离线分类时才评分。置信度表示本次数据的完整性和一致性。
+        </p>
+      </details>
+    </details>
+  </main>
+  <script src="inspect.js"></script>
+</html>

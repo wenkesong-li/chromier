@@ -1,0 +1,12 @@
+{
+  "productName":"Chromier",
+  "version":"0.5.0",
+  "identifier":"local.chromier.desktop",
+  "build":{"frontendDist":"../web-dist"},
+  "app":{
+    "withGlobalTauri": true,
+    "windows":[{"title":"Chromier","label":"main","width":1120,"height":750,"minWidth":910,"minHeight":620,"titleBarStyle":"Overlay","hiddenTitle":true,"center":true}],
+    "security":{"csp":"default-src 'self'; connect-src ipc: http://ipc.localhost 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'","capabilities":[{"identifier":"main-access","windows":["main"],"permissions":["core:event:allow-listen","core:event:allow-unlisten","core:window:allow-start-dragging"]}]}
+  },
+  "bundle":{"active":false,"icon":["icons/icon.ico","icons/icon.png"]}
+}
