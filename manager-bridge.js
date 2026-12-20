@@ -89,6 +89,7 @@ function startup(data) {
   setInterval(() => refresh().catch(() => {}), 60000);
 }
 event.listen("changed", () => emit("changed"));
+event.listen("windowStats", (e) => emit("windowStats", e.payload));
 event.listen("preview", (e) => emit("preview", e.payload));
 event.listen("warning", (e) => emit("warning", e.payload));
 window.api = {

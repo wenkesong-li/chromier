@@ -1,5 +1,8 @@
-function show() {
+async function show() {
   const dl = document.querySelector("#local");
+  const info = await navigator.userAgentData
+    ?.getHighEntropyValues(["model", "platformVersion"])
+    .catch(() => null);
   dl.replaceChildren();
   for (const [name, value] of Object.entries({
     浏览器内核:
@@ -14,6 +17,13 @@ function show() {
     屏幕尺寸: screen.width + " × " + screen.height,
     像素比: devicePixelRatio,
     系统平台: navigator.platform,
+    设备型号: info?.model || "浏览器未提供",
+    触控点数: navigator.maxTouchPoints,
+    逻辑处理器: navigator.hardwareConcurrency,
+    设备内存: navigator.deviceMemory
+      ? navigator.deviceMemory + " GiB（约）"
+      : "浏览器未提供",
+    "网卡 MAC 地址": "普通网页无法读取",
   })) {
     const k = document.createElement("dt"),
       v = document.createElement("dd");

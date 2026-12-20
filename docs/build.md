@@ -4,8 +4,8 @@
 
 ## 工程结构
 
-- `ui.tsx`、`ProxyPicker.tsx` 和 `style.css` 实现管理器、可搜索的代理列表和浏览器工具栏。修改源文件后运行 `npm run build`，不要直接修改生成的 ui.js 或 web-dist。
-- `src-tauri/src/main.rs` 负责桌面窗口和命令分发。browser、network、bulk、storage、usage、audit 模块分别处理浏览器进程、代理、批量任务、工作区、资源和出口检测。windows.rs 封装 Windows 系统调用。
+- `ui.tsx`、`ProxyPicker.tsx`、`Tasks.tsx` 和 `style.css` 实现管理器、可搜索的代理列表和浏览器工具栏。修改源文件后运行 `npm run build`，不要直接修改生成的 ui.js 或 web-dist。
+- `src-tauri/src/main.rs` 负责桌面窗口和命令分发。browser、network、bulk、storage、usage、tasks、audit 模块分别处理浏览器进程、代理、批量任务、工作区、资源、任务和出口检测。windows.rs 封装 Windows 系统调用。
 - `main.cjs` 启动独立的 Electron 进程，`bridge.cjs` 和 `inspect-bridge.cjs` 提供受限接口。内嵌浏览器和管理器分别采集网络信息，评分规则集中于 `scoring.cjs`。
 - `mark.svg` 为指纹标记。修改图标时同步检查 icon.icns、src-tauri/icons/icon.ico 和 icon.png 在不同尺寸的显示。
 - `vendor` 包含网络组件的许可和数据快照。平台可执行文件由准备脚本下载，SHA-256 不匹配时停止。更换版本时一并核对上游源码、许可、摘要和发布附件。
@@ -58,6 +58,9 @@ GitHub Actions 的 Windows x64 工作流可手动运行，也在 main 的代码�
 3. 用受控节点验证直连、正常、认证失败、超时。筛选后批量测试，检查取消、重试和部分数据缺失时的显示。
 4. 在统一设置与逐行设置中检查长名称、组合搜索、排序、回车和 Esc。修改节点后确认旧分数清除。
 5. 在内嵌窗口点击测速，核对延迟单位、出口、分项与时间。缩小窗口检查按钮能否点击。关闭环境后确认对应进程和代理转发退出。
+
+6. 创建两个仅访问本地测试页的任务，选择两个环境运行。核对四次请求、运行中环境的标签变化，编辑并保存搜索任务，验证中文和空格编码。
+7. 在受控测试页核对定位拒绝和允许路径、设备型号、触摸和屏幕尺寸。切换环境检查数据隔离，新增标签后观察内存与磁盘刷新。
 
 ## 校验下载
 

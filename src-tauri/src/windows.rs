@@ -96,9 +96,18 @@ pub fn window(pid: u32, close: bool) -> bool {
     }
     false
 }
-pub fn resident() -> Option<u64> {
+pub fn physical() -> Option<u64> {
+    use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
+    let mut mem = MEMORYSTATUSEX {
+        dwLength: size_of::<MEMORYSTATUSEX>() as u32,
+        ..Default::default()
+    };
+    (unsafe { GlobalMemoryStatusEx(&mut mem) } != 0 && mem.ullTotalPhys > 0)
+        .then_some(mem.ullTotalPhys)
+}
+pub fn resident(roots: &[u32]) -> Option<HashMap<u32, u64>> {
     let mut children: HashMap<u32, Vec<u32>> = HashMap::new();
-    let mut total = 0;
+    let mut result = HashMap::new();
     unsafe {
         let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
         if snap == INVALID_HANDLE_VALUE {
@@ -117,27 +126,35 @@ pub fn resident() -> Option<u64> {
             ok = Process32NextW(snap, &mut entry);
         }
         CloseHandle(snap);
-        let mut stack = vec![std::process::id()];
-        let mut seen = HashSet::new();
-        while let Some(pid) = stack.pop() {
-            if !seen.insert(pid) {
-                continue;
+        for &root in roots {
+            let mut total = 0u64;
+            let mut stack = vec![root];
+            let mut seen = HashSet::new();
+            while let Some(pid) = stack.pop() {
+                if !seen.insert(pid) {
+                    continue;
+                }
+                if let Some(next) = children.remove(&pid) {
+                    stack.extend(next)
+                }
+                let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_VM_READ, 0, pid);
+                if h.is_null() {
+                    continue;
+                }
+                let mut mem = PROCESS_MEMORY_COUNTERS::default();
+                if GetProcessMemoryInfo(h, &mut mem, size_of::<PROCESS_MEMORY_COUNTERS>() as u32)
+                    != 0
+                {
+                    total += mem.WorkingSetSize as u64;
+                }
+                CloseHandle(h);
             }
-            if let Some(next) = children.remove(&pid) {
-                stack.extend(next)
+            if total > 0 {
+                result.insert(root, total);
             }
-            let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_VM_READ, 0, pid);
-            if h.is_null() {
-                continue;
-            }
-            let mut mem = PROCESS_MEMORY_COUNTERS::default();
-            if GetProcessMemoryInfo(h, &mut mem, size_of::<PROCESS_MEMORY_COUNTERS>() as u32) != 0 {
-                total += mem.WorkingSetSize as u64;
-            }
-            CloseHandle(h);
         }
     }
-    (total > 0).then_some(total)
+    Some(result)
 }
 
 pub fn disk(root: &Path) -> Option<u64> {

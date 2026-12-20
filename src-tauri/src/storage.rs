@@ -62,6 +62,24 @@ pub fn profile(input: &V, import: bool) -> Res<V> {
             p[k] = input[k].clone()
         }
     }
+    if !import && p["engine"] == "embedded" {
+        if let Some(g) = input["gps"].as_object() {
+            let lat = g
+                .get("lat")
+                .and_then(V::as_f64)
+                .filter(|n| n.abs() <= 90.)
+                .ok_or("纬度范围为 -90 到 90")?;
+            let lon = g
+                .get("lon")
+                .and_then(V::as_f64)
+                .filter(|n| n.abs() <= 180.)
+                .ok_or("经度范围为 -180 到 180")?;
+            p["gps"] = json!({"lat":lat,"lon":lon});
+        }
+        if matches!(text(&input["device"]), "Pixel 8" | "Galaxy S23") {
+            p["device"] = input["device"].clone();
+        }
+    }
     if !import {
         for k in ["home", "proxy"] {
             if input[k].is_string() {

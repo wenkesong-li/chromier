@@ -2080,3 +2080,182 @@ form.markEditor {
     max-width: 72px;
   }
 }
+
+/* Environment resource indicators */
+.windowUsage,
+.windowUsage > span,
+.telemetry,
+.telemetry > span,
+.telemetry button {
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+  gap: 5px;
+  font-variant-numeric: tabular-nums;
+}
+.telemetry {
+  height: 29px;
+  border-bottom: 1px solid #e6eaf1;
+  color: #53617a;
+  font-size: 11.5px;
+  padding: 0 14px;
+  background: #f9fafc;
+  gap: 18px;
+}
+.telemetry button {
+  min-width: 0;
+  overflow: hidden;
+  padding: 3px 5px;
+  color: #394766;
+}
+.telemetry button span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.telemetry svg,
+.windowUsage svg {
+  width: 14px;
+  height: 14px;
+}
+.telemetry .windowUsage {
+  margin-left: auto;
+  gap: 14px;
+}
+.spaceStats {
+  color: var(--muted);
+  font-size: 11.5px;
+  padding: 6px 3px 0;
+}
+.spaceStats .windowUsage {
+  gap: 13px;
+}
+.rows .spaceStats .windowUsage {
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 3px;
+}
+@media (max-width: 850px) {
+  .telemetry .modelLabel {
+    display: none;
+  }
+  .telemetry {
+    gap: 7px;
+    padding: 0 6px;
+    font-size: 11px;
+  }
+}
+.taskPage .top p {
+  margin: 5px 0 0;
+}
+.taskTools {
+  margin: 24px 0 14px;
+}
+.taskTools .search {
+  flex: 1;
+  max-width: 440px;
+  margin-right: auto;
+}
+.taskLine {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 20px minmax(100px, 1fr) minmax(150px, 1.55fr) minmax(
+      90px,
+      1fr
+    ) 112px;
+  gap: 14px;
+  padding: 15px 12px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+.taskLine > :is(b, div),
+.taskLine small {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.taskLine .row {
+  gap: 3px;
+}
+.taskLine .row svg {
+  width: 15px;
+  margin-right: 3px;
+  color: var(--brand);
+}
+.taskLine .row button {
+  padding: 6px 8px;
+  color: var(--brand);
+}
+.taskLine .row button:first-child svg {
+  color: var(--muted);
+}
+.taskHeading {
+  color: var(--muted);
+  font-size: 12px;
+  background: var(--soft);
+  border-radius: 8px 8px 0 0;
+  padding-block: 11px;
+}
+.taskLine.chosen {
+  background: var(--active);
+}
+.taskPage input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--brand);
+}
+.taskDialog > .row {
+  justify-content: space-between;
+}
+.taskDialog > .row button {
+  font-size: 12px;
+  color: var(--brand);
+}
+.taskDialog h2 {
+  margin: 0;
+}
+.taskDialog .primary {
+  margin: 18px 0 0 auto;
+}
+.taskTargets,
+.runSummary {
+  overflow: auto;
+  max-height: 185px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+.taskTargets label {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  padding: 8px;
+}
+.taskTargets label:hover {
+  background: var(--active);
+  border-radius: 7px;
+}
+.taskTargets small {
+  margin: 0 0 0 auto;
+}
+.runSummary > div {
+  padding: 10px;
+  overflow-wrap: anywhere;
+}
+.taskReport {
+  margin-bottom: 14px;
+  padding: 8px 14px;
+  background: var(--active);
+  font-size: 12px;
+  border-radius: 10px;
+}
+.taskReport progress {
+  flex: 1;
+  accent-color: var(--brand);
+}
+.taskPage [role="alert"] {
+  color: #d34c42;
+}

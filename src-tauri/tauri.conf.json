@@ -1,6 +1,6 @@
 {
   "productName":"Chromier",
-  "version":"0.5.0",
+  "version":"0.6.0",
   "identifier":"local.chromier.desktop",
   "build":{"frontendDist":"../web-dist"},
   "app":{

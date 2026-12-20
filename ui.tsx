@@ -1,3 +1,4 @@
+import { Tasks } from "./Tasks";
 import React, { useEffect, useState, useRef } from "react";
 import { ProxyPicker, proxyCatalog } from "./ProxyPicker";
 import { createRoot } from "react-dom/client";
@@ -109,6 +110,23 @@ function formatUsage(bytes: number | null | undefined) {
     : mb >= 1
       ? Math.round(mb) + " MB"
       : Math.round(bytes / 1024) + " KB";
+}
+function WindowUsage({ stats }: any) {
+  const ram = stats?.ram,
+    share =
+      ram && stats.total ? ((ram * 100) / stats.total).toFixed(2) + "%" : "";
+  return (
+    <span className="windowUsage">
+      <span title="此环境进程树常驻内存及其占物理内存的比例，每 4 秒刷新">
+        <MemoryStick />
+        {formatUsage(ram)} {share}
+      </span>
+      <span title="当前浏览器环境的数据目录占用，约每 16 秒刷新">
+        <HardDrive />
+        {formatUsage(stats?.disk)}
+      </span>
+    </span>
+  );
 }
 function Usage() {
   const [memory, setMemory] = useState<number | null>();
@@ -409,8 +427,13 @@ function App() {
   );
   const [theme, themeSet] = useState(localStorage.getItem("theme") || "system");
   const [narrow, narrowSet] = useState(
-    localStorage.getItem("space-nav") !== "open",
+    localStorage.getItem("space-nav") === "closed",
   );
+  const [jobCount, setJobCount] = useState(0);
+  const [windowStats, statsSet] = useState<any>({});
+  useEffect(() => {
+    api.on("windowStats", statsSet);
+  }, []);
   const [mode, modeSet] = useState("all");
   const [marked, mark] = useState<string[]>([]);
   const [action, setAction] = useState<any>(null);
@@ -736,7 +759,22 @@ function App() {
   };
   const submit = async (local) => {
     if (edit?.zone) new Intl.DateTimeFormat("zh-CN", { timeZone: edit.zone });
-    if (await call(edit ? "profile" : "feed", edit || { ...feed, local }))
+    let payload = edit;
+    if (edit?.engine === "embedded" && edit.gps) {
+      if (
+        ["lat", "lon"].some(
+          (k) =>
+            String(edit.gps[k] ?? "").trim() === "" ||
+            !Number.isFinite(Number(edit.gps[k])),
+        )
+      )
+        throw Error("请填写经纬度");
+      payload = {
+        ...edit,
+        gps: { lat: Number(edit.gps.lat), lon: Number(edit.gps.lon) },
+      };
+    }
+    if (await call(edit ? "profile" : "feed", payload || { ...feed, local }))
       quit();
   };
   return (
@@ -748,6 +786,7 @@ function App() {
         </div>
         {menu("profiles", "浏览器环境", Layers, profiles.length)}
         {menu("feeds", "代理与订阅", Network, nodes.length)}
+        {menu("tasks", "任务", ListChecks, jobCount)}
         <div className="groups">
           {groups.length > 0 && <label>分组</label>}
           {groups.map((g) => (
@@ -828,6 +867,13 @@ function App() {
                 />
                 {narrow && (
                   <Btn
+                    title="任务"
+                    icon={ListChecks}
+                    onClick={() => navigate("tasks")}
+                  />
+                )}
+                {narrow && (
+                  <Btn
                     icon={Network}
                     title="代理与订阅"
                     onClick={() => navigate("feeds")}
@@ -853,7 +899,9 @@ function App() {
                     : mode === "off"
                       ? " · 未运行"
                       : "")
-                : "代理与订阅"}
+                : page === "tasks"
+                  ? "任务"
+                  : "代理与订阅"}
             </span>
             <Usage />
           </div>
@@ -923,6 +971,13 @@ function App() {
           </div>
         </header>
         <section>
+          <Tasks
+            visible={page === "tasks"}
+            profiles={profiles}
+            active={active}
+            call={call}
+            count={setJobCount}
+          />
           {page === "feeds" && (
             <div className="row top">
               <div>
@@ -940,7 +995,7 @@ function App() {
               </button>
             </div>
           )}
-          {showTools && (
+          {page !== "tasks" && showTools && (
             <div className="filters">
               {page === "profiles" && (
                 <div className="seg">
@@ -1028,7 +1083,7 @@ function App() {
               )}
             </div>
           )}
-          {page === "profiles" ? (
+          {page === "tasks" ? null : page === "profiles" ? (
             <>
               {task && (scanning || !hideBatch) && (
                 <div className="scanStrip" role="status">
@@ -1284,6 +1339,11 @@ function App() {
                                 .join(" · ") || engine}
                         </small>
                       </div>
+                      {live && (
+                        <div className="spaceStats">
+                          <WindowUsage stats={windowStats[p.id]} />
+                        </div>
+                      )}
                       <div className="row ops">
                         <button
                           className="start"
@@ -1866,6 +1926,70 @@ function App() {
                         </select>
                       </label>
                     </div>
+                    <div className="pair">
+                      <label>
+                        设备模拟
+                        <select
+                          value={edit.device || ""}
+                          onChange={(e) => change("device", e.target.value)}
+                        >
+                          <option value="">桌面 · 默认设备</option>
+                          <option value="Pixel 8">Android · Pixel 8</option>
+                          <option value="Galaxy S23">
+                            Android · Galaxy S23
+                          </option>
+                        </select>
+                      </label>
+                      <label>
+                        网页定位
+                        <select
+                          value={edit.gps ? "custom" : ""}
+                          onChange={(e) =>
+                            change(
+                              "gps",
+                              e.target.value ? { lat: "", lon: "" } : null,
+                            )
+                          }
+                        >
+                          <option value="">禁止定位</option>
+                          <option value="custom">自定义 GPS</option>
+                        </select>
+                      </label>
+                    </div>
+                    {edit.gps && (
+                      <>
+                        <div className="pair">
+                          {["lat", "lon"].map((k, i) => (
+                            <label key={k}>
+                              {i ? "经度" : "纬度"}
+                              <input
+                                type="number"
+                                step="any"
+                                required
+                                min={i ? -180 : -90}
+                                max={i ? 180 : 90}
+                                placeholder={i ? "-180 至 180" : "-90 至 90"}
+                                value={edit.gps[k]}
+                                onChange={(e) =>
+                                  change("gps", {
+                                    ...edit.gps,
+                                    [k]: e.target.value,
+                                  })
+                                }
+                              />
+                            </label>
+                          ))}
+                        </div>
+                        <small>
+                          网站请求定位时，确认后仅提供这组模拟坐标。不会改变 IP
+                          出口。
+                        </small>
+                      </>
+                    )}
+                    <small>
+                      设备模拟调整浏览器型号、触摸及移动视口。普通网页无法读取网卡
+                      MAC 地址。
+                    </small>
                     <small>
                       每个环境独立保存网站数据。使用代理时自动限制 WebRTC 非代理
                       UDP 连接。
@@ -2311,6 +2435,22 @@ function Browser() {
         </div>
         {cmd("menu", EllipsisVertical, "更多操作")}
       </div>
+      <div className="telemetry">
+        <button title="查看出口网络信息" onClick={() => act("ip")}>
+          <Globe2 />
+          <span>{a?.ip && !a?.mismatch && !a?.error ? a.ip : "IP 待检测"}</span>
+        </button>
+        <span title="此环境的网页定位设置">
+          <MapPin />
+          {s.gps
+            ? "GPS " + s.gps.lat.toFixed(4) + ", " + s.gps.lon.toFixed(4)
+            : "GPS 已关闭"}
+        </span>
+        <span className="modelLabel">
+          {s.device || "桌面"} · {s.tabs.length} 个标签
+        </span>
+        <WindowUsage stats={s.stats} />
+      </div>
       {lib.bar && (
         <div className="bmbar row">
           <div className="bmstrip row">
@@ -2392,7 +2532,7 @@ function Browser() {
       {s.panel && (
         <div
           className="shelf"
-          style={{ top: 90 + (lib.bar ? 34 : 0) + (s.finding ? 40 : 0) }}
+          style={{ top: 119 + (lib.bar ? 34 : 0) + (s.finding ? 40 : 0) }}
         >
           <div className="row top">
             <h2>{name}</h2>

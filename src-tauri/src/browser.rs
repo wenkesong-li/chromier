@@ -237,6 +237,28 @@ impl Browser {
     pub fn message(&mut self) -> Option<String> {
         self.events.try_recv().ok()
     }
+    pub fn navigate(&mut self, url: &str) -> Res<()> {
+        if self.closing || self.child.try_wait()?.is_some() {
+            return Err("环境正在关闭".into());
+        }
+        if let Some(input) = self.input.as_mut() {
+            writeln!(input, "open:{url}")?;
+            return Ok(());
+        }
+        self.chrome_tab(url)
+    }
+    fn chrome_tab(&self, url: &str) -> Res<()> {
+        let mut ch = Command::new(chrome().ok_or("没有找到 Chrome")?)
+            .args(&self.args)
+            .arg(url)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()?;
+        std::thread::spawn(move || {
+            let _ = ch.wait();
+        });
+        Ok(())
+    }
     pub fn show(&mut self) -> Res<()> {
         if self.closing {
             return Err("环境正在关闭".into());
@@ -247,15 +269,7 @@ impl Browser {
             if self.child.try_wait()?.is_some() {
                 return Err("环境已退出".into());
             }
-            let mut ch = Command::new(chrome().ok_or("没有找到 Chrome")?)
-                .args(&self.args)
-                .arg("chrome://newtab/")
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .spawn()?;
-            std::thread::spawn(move || {
-                let _ = ch.wait();
-            });
+            self.chrome_tab("chrome://newtab/")?;
         }
         Ok(())
     }

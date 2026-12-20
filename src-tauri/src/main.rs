@@ -6,6 +6,7 @@ mod network;
 mod preview;
 mod storage;
 mod usage;
+mod tasks;
 #[cfg(windows)]
 mod windows;
 use browser::{chrome, helper, Browser};
@@ -61,19 +62,20 @@ fn show(app: &AppHandle) {
 fn warn(app: &AppHandle, msg: &str) {
     let _ = app.emit("warning", msg);
 }
-fn start_browser(state: &Shared, app: &AppHandle, id: &str) -> Res<V> {
+fn start_browser(state: &Shared, app: &AppHandle, id: &str, target: Option<String>) -> Res<V> {
     let (p, root, res, node, restore) = {
         let mut w = state.lock().unwrap();
         if let Some(b) = w.active.get_mut(id) {
-            b.show()?;
+            if let Some(url)=target { b.navigate(&url)?; } else {b.show()?;}
             return Ok(json!(true));
         }
-        let p =
+        let mut p =
             w.db.profiles
                 .iter()
                 .find(|p| p["id"] == id)
                 .ok_or("未找到环境")?
                 .clone();
+        if let Some(url) = target.as_ref() {p["home"]=json!(url);}
         let proxy = text(&p["proxy"]);
         let node = if proxy.is_empty() {
             None
@@ -83,7 +85,7 @@ fn start_browser(state: &Shared, app: &AppHandle, id: &str) -> Res<V> {
         if !w.opening.insert(id.into()) {
             return Ok(json!(false));
         }
-        let restore = w.db.root.join(format!("sleep-{id}")).is_file() && p["engine"] == "chrome";
+        let restore = target.is_none() && w.db.root.join(format!("sleep-{id}")).is_file() && p["engine"] == "chrome";
         (p, w.db.root.clone(), w.res.clone(), node, restore)
     };
     changed(app);
@@ -262,7 +264,10 @@ fn manage(state: &Shared, app: &AppHandle, op: &str, a: V) -> Res<V> {
             }
             return Ok(json!(true));
         }
-        "open" => return start_browser(state, app, id),
+        "open" => return start_browser(state, app, id, None),
+        "runTask" => return tasks::run(state,app,&a),
+        "tasks" => return Ok(json!(tasks::read(&state.lock().unwrap().db.root)?)),
+        "saveTasks" => return tasks::save(&state.lock().unwrap(),a),
         "feed" | "refresh" => return refresh(state, &a, op == "feed"),
         "ping" => {
             let out = state.lock().unwrap().db.node(id)?["out"].clone();
@@ -277,7 +282,7 @@ fn manage(state: &Shared, app: &AppHandle, op: &str, a: V) -> Res<V> {
             };
             let mut profiles = state.lock().unwrap().db.profiles.clone();
             for p in &mut profiles {
-                for k in ["id", "home", "proxy", "startup"] {
+                for k in ["id", "home", "proxy", "startup", "gps", "device"] {
                     p.as_object_mut().unwrap().remove(k);
                 }
             }
@@ -485,7 +490,7 @@ async fn workspace(
         if !matches!(
             op.as_str(),
             "state"
-                | "usage"
+                | "usage" | "tasks"
                 | "previewPermission"
                 | "preview"
                 | "probe"
@@ -542,7 +547,7 @@ fn main() {
  let root=std::env::args().find_map(|s|s.strip_prefix("--user-data-dir=").map(PathBuf::from)).filter(|p|p.is_absolute()).unwrap_or(app.path().data_dir()?.join("Chromier"));
  let db=match Db::read(root,&res){Ok(db)=>db,Err(e)=>{rfd::MessageDialog::new().set_title("无法加载工作区").set_description(e.to_string()).show();std::process::exit(1)}};
  let state=Arc::new(Mutex::new(Workspace{db,res,active:HashMap::new(),opening:HashSet::new(),refreshing:HashSet::new(),lists:None,cancel:tokio::sync::watch::channel(false).0,quitting:false}));
- app.manage(state.clone());monitor(state,app.handle().clone());Ok(())
+ app.manage(state.clone());usage::monitor(state.clone(),app.handle().clone());monitor(state,app.handle().clone());Ok(())
  }).invoke_handler(tauri::generate_handler![workspace])
  .on_window_event(|w,event|if let tauri::WindowEvent::CloseRequested{api,..}=event{
  let state=w.state::<Shared>();let s=state.lock().unwrap();

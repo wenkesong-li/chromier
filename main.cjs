@@ -93,8 +93,70 @@ async function browse(p, root, node, proxy) {
         : { mode: "direct" },
     );
     await sess.closeAllConnections();
-    sess.setPermissionRequestHandler((wc, perm, cb) => cb(false));
-    sess.setPermissionCheckHandler(() => false);
+    const geoTabs = new WeakSet(),
+      shared = new WeakMap();
+    const originOf = (s) => {
+      try {
+        return new URL(s).origin;
+      } catch {
+        return "";
+      }
+    };
+    const canLocate = (wc) =>
+      !!(
+        p.gps &&
+        wc &&
+        !wc.isDestroyed() &&
+        geoTabs.has(wc) &&
+        wc.debugger.isAttached()
+      );
+    sess.setPermissionCheckHandler(
+      (wc, perm, origin) =>
+        perm === "geolocation" &&
+        canLocate(wc) &&
+        shared.get(wc) === originOf(origin) &&
+        originOf(wc.getURL()) === originOf(origin),
+    );
+    sess.setPermissionRequestHandler(async (wc, perm, cb, details) => {
+      if (
+        perm !== "geolocation" ||
+        !canLocate(wc) ||
+        details.isMainFrame === false
+      )
+        return cb(false);
+      const origin = originOf(wc.getURL());
+      if (
+        !origin ||
+        origin === "null" ||
+        origin !== originOf(details.requestingUrl || wc.getURL())
+      )
+        return cb(false);
+      if (shared.get(wc) === origin) return cb(true);
+      try {
+        const { response } = await dialog.showMessageBox(win, {
+          type: "question",
+          message: origin + " 请求获取位置",
+          detail:
+            "仅在此标签页向该网站提供模拟 GPS 坐标 " +
+            p.gps.lat +
+            ", " +
+            p.gps.lon,
+          buttons: ["拒绝", "允许模拟定位"],
+          defaultId: 0,
+          cancelId: 0,
+        });
+        if (
+          response !== 1 ||
+          !canLocate(wc) ||
+          origin !== originOf(wc.getURL())
+        )
+          return cb(false);
+        shared.set(wc, origin);
+        cb(true);
+      } catch {
+        cb(false);
+      }
+    });
     sess.setUserAgent(
       sess.getUserAgent(),
       p.lang || app.getPreferredSystemLanguages().join(","),
@@ -174,10 +236,18 @@ async function browse(p, root, node, proxy) {
       sync();
       return pendingAudit;
     }
+    let stats;
+    win.setStats = (value) => {
+      stats = value;
+      sync();
+    };
     const sync = () => {
       if (!win.isDestroyed())
         win.webContents.send("tabs", {
           name: p.name,
+          stats,
+          gps: p.gps,
+          device: p.device,
           panel,
           finding,
           color: p.color,
@@ -210,7 +280,7 @@ async function browse(p, root, node, proxy) {
     const fit = () => {
       if (current && !win.isDestroyed()) {
         const [width, height] = win.getContentSize();
-        const y = 90 + (library.data.bar ? 34 : 0) + (finding ? 40 : 0);
+        const y = 119 + (library.data.bar ? 34 : 0) + (finding ? 40 : 0);
         current.view.setBounds({
           x: 0,
           y,
@@ -385,7 +455,7 @@ async function browse(p, root, node, proxy) {
       wc.on("before-input-event", shortcut);
       try {
         await wc.loadFile("start.html");
-        if (p.zone || p.lang || p.theme) {
+        if (p.zone || p.lang || p.theme || p.gps || p.device) {
           wc.debugger.attach("1.3");
           if (p.theme)
             await wc.debugger.sendCommand("Emulation.setEmulatedMedia", {
@@ -395,7 +465,65 @@ async function browse(p, root, node, proxy) {
             await wc.debugger.sendCommand("Emulation.setTimezoneOverride", {
               timezoneId: p.zone,
             });
-          if (p.lang)
+          if (p.gps) {
+            await wc.debugger.sendCommand("Emulation.setGeolocationOverride", {
+              latitude: p.gps.lat,
+              longitude: p.gps.lon,
+              accuracy: 30,
+            });
+            geoTabs.add(wc);
+            wc.debugger.once("detach", () => {
+              geoTabs.delete(wc);
+              shared.delete(wc);
+              if (!wc.isDestroyed()) wc.close();
+            });
+          }
+          if (p.device) {
+            const model = p.device === "Pixel 8" ? "Pixel 8" : "SM-S911B";
+            const version = process.versions.chrome;
+            const major = version.split(".")[0];
+            const width = model === "Pixel 8" ? 412 : 360,
+              height = model === "Pixel 8" ? 915 : 780;
+            await wc.debugger.sendCommand("Emulation.setUserAgentOverride", {
+              userAgent:
+                "Mozilla/5.0 (Linux; Android 14; " +
+                model +
+                ") AppleWebKit/537.36 (KHTML, like Gecko) Chrome/" +
+                major +
+                ".0.0.0 Mobile Safari/537.36",
+              platform: "Linux armv8l",
+              acceptLanguage: p.lang || undefined,
+              userAgentMetadata: {
+                brands: [{ brand: "Chromium", version: major }],
+                fullVersionList: [{ brand: "Chromium", version }],
+                platform: "Android",
+                platformVersion: "14.0.0",
+                architecture: "arm",
+                model,
+                mobile: true,
+                bitness: "64",
+              },
+            });
+            await wc.debugger.sendCommand(
+              "Emulation.setDeviceMetricsOverride",
+              {
+                width,
+                height,
+                mobile: true,
+                deviceScaleFactor: model === "Pixel 8" ? 2.625 : 3,
+                screenWidth: width,
+                screenHeight: height,
+                scale: Math.min(
+                  1,
+                  Math.max(0.3, (win.getContentSize()[1] - 155) / height),
+                ),
+              },
+            );
+            await wc.debugger.sendCommand(
+              "Emulation.setTouchEmulationEnabled",
+              { enabled: true, maxTouchPoints: 5 },
+            );
+          } else if (p.lang)
             await wc.debugger.sendCommand("Emulation.setUserAgentOverride", {
               userAgent: "",
               acceptLanguage: p.lang + "," + p.lang.split("-")[0],
@@ -413,9 +541,15 @@ async function browse(p, root, node, proxy) {
           win.webContents.send("location");
         }
       } catch {
-        t.error = "语言或时区设置失败";
+        t.error = "环境参数应用失败，请检查定位、设备和时区";
         sync();
       }
+    };
+    win.openTask = async (url) => {
+      if (!/^https?:\/\//i.test(url)) return;
+      await add(url);
+      win.show();
+      win.focus();
     };
     function shortcut(e, k) {
       if (k.type !== "keyDown" || !current) return;
@@ -782,17 +916,35 @@ app
     );
 
     const lines = readline.createInterface({ input: controlInput() });
-    let opened = false;
-    lines.on("close", () => app.quit());
-    lines.on("line", async (line) => {
-      if (line === "preview") return currentWindow?.sendPreview?.();
-      if (line === "close") return currentWindow?.close();
-      if (line === "show") {
+    let opened = false,
+      ready = false;
+    const pending = [];
+    const command = async (line) => {
+      if (line.startsWith("stats:")) {
+        try {
+          currentWindow?.setStats?.(JSON.parse(line.slice(6)));
+        } catch {}
+      } else if (line.startsWith("open:"))
+        await currentWindow?.openTask?.(line.slice(5));
+      else if (line === "preview") await currentWindow?.sendPreview?.();
+      else if (line === "close") currentWindow?.close();
+      else if (line === "show") {
         currentWindow?.show();
         currentWindow?.focus();
+      }
+    };
+    let queue = Promise.resolve();
+    const enqueue = (line) => {
+      queue = queue.then(() => command(line)).catch(() => reply("error\n"));
+    };
+
+    lines.on("close", () => app.quit());
+    lines.on("line", async (line) => {
+      if (opened) {
+        if (ready) enqueue(line);
+        else pending.push(line);
         return;
       }
-      if (opened) return;
       opened = true;
       try {
         const { profile, root, name, port, audit } = JSON.parse(line);
@@ -805,7 +957,10 @@ app
           port ? { name, audit } : null,
           port ? { port } : null,
         );
+        ready = true;
         reply("ready\n");
+        pending.forEach(enqueue);
+        pending.length = 0;
       } catch {
         reply("error\n", () => app.exit(1));
       }
