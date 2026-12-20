@@ -17,7 +17,21 @@ const { bindInspection, lookup } = require("./reputation.cjs");
 const commands = new Map();
 const dispatch = (op) => commands.get(BrowserWindow.getFocusedWindow())?.(op);
 const preload = path.join(__dirname, "bridge.cjs");
-const manager = { show: () => process.stdout.write("manager\n") };
+let control;
+const reply = (...args) => (control ?? process.stdout).write(...args);
+const manager = { show: () => reply("manager\n") };
+function controlInput() {
+  if (process.platform !== "win32") return process.stdin;
+  const port = Number(process.env.CHROMIER_IPC_PORT);
+  const token = process.env.CHROMIER_IPC_TOKEN;
+  delete process.env.CHROMIER_IPC_PORT;
+  delete process.env.CHROMIER_IPC_TOKEN;
+  if (!port || !/^[0-9a-f-]{36}$/i.test(token)) throw Error("无效控制通道");
+  control = require("node:net").connect(port, "127.0.0.1");
+  control.on("error", () => app.exit(1));
+  control.write(token);
+  return control;
+}
 let currentWindow,
   quitting = false;
 app.commandLine.appendSwitch("lang", "zh-CN");
@@ -121,7 +135,7 @@ async function browse(p, root, node, proxy) {
         const img = await tab.wc.capturePage();
         if (!img.isEmpty() && current === tab && !win.isDestroyed()) {
           const thumb = img.resize({ width: 720, quality: "good" }).toJPEG(78);
-          process.stdout.write("preview:" + thumb.toString("base64") + "\n");
+          reply("preview:" + thumb.toString("base64") + "\n");
         }
       } catch {
       } finally {
@@ -767,7 +781,7 @@ app
       ]),
     );
 
-    const lines = readline.createInterface({ input: process.stdin });
+    const lines = readline.createInterface({ input: controlInput() });
     let opened = false;
     lines.on("close", () => app.quit());
     lines.on("line", async (line) => {
@@ -791,9 +805,9 @@ app
           port ? { name, audit } : null,
           port ? { port } : null,
         );
-        process.stdout.write("ready\n");
+        reply("ready\n");
       } catch {
-        process.stdout.write("error\n", () => app.exit(1));
+        reply("error\n", () => app.exit(1));
       }
     });
   })

@@ -162,3 +162,53 @@ pub fn disk(root: &Path) -> Option<u64> {
     }
     Some(total)
 }
+
+// Windows GUI executables may lose inherited console streams. Accept one
+// authenticated connection from the engine, then drop the loopback listener.
+pub struct Control {
+    listener: std::net::TcpListener,
+    token: String,
+}
+impl Control {
+    pub fn prepare(cmd: &mut Command) -> Res<Self> {
+        let listener = std::net::TcpListener::bind(("127.0.0.1", 0))?;
+        listener.set_nonblocking(true)?;
+        let token = uuid();
+        cmd.env(
+            "CHROMIER_IPC_PORT",
+            listener.local_addr()?.port().to_string(),
+        )
+        .env("CHROMIER_IPC_TOKEN", &token);
+        Ok(Self { listener, token })
+    }
+    pub fn accept(self, child: &mut Child) -> Res<std::net::TcpStream> {
+        use std::io::{ErrorKind, Read};
+        let start = Instant::now();
+        while start.elapsed() < Duration::from_secs(25) {
+            if child.try_wait()?.is_some() {
+                return Err("内嵌浏览器提前退出".into());
+            }
+            match self.listener.accept() {
+                Ok((mut stream, _)) => {
+                    stream.set_nonblocking(false)?;
+                    stream.set_read_timeout(Some(Duration::from_secs(1)))?;
+                    let mut token = [0u8; 36];
+                    if stream.read_exact(&mut token).is_err()
+                        || token.as_slice() != self.token.as_bytes()
+                    {
+                        continue;
+                    }
+                    stream.set_read_timeout(None)?;
+                    stream.set_write_timeout(Some(Duration::from_secs(2)))?;
+                    stream.set_nodelay(true)?;
+                    return Ok(stream);
+                }
+                Err(e) if e.kind() == ErrorKind::WouldBlock => {
+                    std::thread::sleep(Duration::from_millis(20))
+                }
+                Err(e) => return Err(e.into()),
+            }
+        }
+        Err("内嵌浏览器连接超时".into())
+    }
+}

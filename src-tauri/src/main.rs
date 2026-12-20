@@ -243,7 +243,7 @@ fn manage(state: &Shared, app: &AppHandle, op: &str, a: V) -> Res<V> {
         "focus" => {
             let mut w = state.lock().unwrap();
             let b = w.active.get_mut(id).ok_or("环境已经关闭")?;
-            if b.child.stdin.is_some() {
+            if b.input.is_some() {
                 b.show()?
             } else {
                 #[cfg(windows)]

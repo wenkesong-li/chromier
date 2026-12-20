@@ -120,6 +120,7 @@ pub fn remove(root: &Path, id: &str) -> Res<()> {
 }
 pub struct Browser {
     pub child: Child,
+    pub input: Option<Box<dyn Write + Send>>,
     pub proxy: Option<Tunnel>,
     args: Vec<String>,
     events: Receiver<String>,
@@ -153,7 +154,16 @@ impl Browser {
         cmd.stderr(Stdio::null());
         #[cfg(unix)]
         cmd.process_group(0);
+        #[cfg(windows)]
+        let control = if embedded {
+            Some(windows::Control::prepare(&mut cmd)?)
+        } else {
+            None
+        };
         if embedded {
+            #[cfg(windows)]
+            cmd.stdin(Stdio::null()).stdout(Stdio::null());
+            #[cfg(unix)]
             cmd.stdin(Stdio::piped()).stdout(Stdio::piped());
         } else {
             args.extend(["--no-first-run".into(), "--no-default-browser-check".into()]);
@@ -177,14 +187,30 @@ impl Browser {
             });
         }
         let mut child = cmd.spawn()?;
+        let mut input: Option<Box<dyn Write + Send>> = None;
         if embedded {
             let data = json!({"profile":p,"root":root,"name":node.as_ref().map(|n|&n["name"]),"audit":node.as_ref().map(|n|&n["audit"]),"port":proxy.as_ref().map(|t|t.port)});
-            if writeln!(child.stdin.as_mut().unwrap(), "{data}").is_err() {
+            #[cfg(unix)]
+            let (mut writer, pipe) = (child.stdin.take().unwrap(), child.stdout.take().unwrap());
+            #[cfg(windows)]
+            let (mut writer, pipe) = match control
+                .unwrap()
+                .accept(&mut child)
+                .and_then(|s| Ok((s.try_clone()?, s)))
+            {
+                Ok(streams) => streams,
+                Err(e) => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Err(e);
+                }
+            };
+            if writeln!(writer, "{data}").is_err() {
                 let _ = child.kill();
                 let _ = child.wait();
                 return Err("内嵌内核启动失败".into());
             }
-            let pipe = child.stdout.take().unwrap();
+            input = Some(Box::new(writer));
             std::thread::spawn(move || {
                 for line in BufReader::new(pipe).lines().map_while(Result::ok) {
                     let _ = tx.send(line);
@@ -199,6 +225,7 @@ impl Browser {
         };
         Ok(Self {
             child,
+            input,
             proxy,
             args,
             events,
@@ -214,7 +241,7 @@ impl Browser {
         if self.closing {
             return Err("环境正在关闭".into());
         }
-        if let Some(stdin) = self.child.stdin.as_mut() {
+        if let Some(stdin) = self.input.as_mut() {
             writeln!(stdin, "show")?
         } else {
             if self.child.try_wait()?.is_some() {
@@ -236,15 +263,15 @@ impl Browser {
         if self.child.try_wait().ok().flatten().is_some() {
             return;
         }
-        if !force && self.child.stdin.is_some() {
-            let _ = writeln!(self.child.stdin.as_mut().unwrap(), "close");
+        if !force && self.input.is_some() {
+            let _ = writeln!(self.input.as_mut().unwrap(), "close");
             return;
         }
         if !self.closing {
             self.closing = true;
             #[cfg(windows)]
             {
-                if let Some(stdin) = self.child.stdin.as_mut() {
+                if let Some(stdin) = self.input.as_mut() {
                     let _ = writeln!(stdin, "close");
                 } else if !windows::window(self.child.id(), true) {
                     if force {

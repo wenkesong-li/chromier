@@ -27,7 +27,7 @@ pub fn refresh(state: &Shared, app: &AppHandle, ids: &V) -> Res<V> {
             if b.closing || b.child.try_wait()?.is_some() {
                 continue;
             }
-            if let Some(input) = b.child.stdin.as_mut() {
+            if let Some(input) = b.input.as_mut() {
                 let _ = writeln!(input, "preview");
             } else {
                 native.push((id.to_string(), b.child.id()))
