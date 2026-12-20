@@ -33,3 +33,35 @@ jobs:
           path: dist/*/*windows-x64.zip
           if-no-files-found: error
           compression-level: 0
+  stage:
+    needs: windows
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-x64
+          path: bundles
+      - name: Verify archives and attach to matching draft only
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          cd bundles
+          mapfile -t files < <(find . -type f -name '*windows-x64.zip' | sort)
+          [[ ${#files[@]} == 2 ]]
+          name=$(basename "${files[0]}")
+          [[ "$name" =~ ^Chromier-([0-9]+\.[0-9]+\.[0-9]+)-lite-windows-x64.zip$ ]]
+          tag="v${BASH_REMATCH[1]}"
+          [[ $(basename "${files[1]}") == "Chromier-${tag#v}-windows-x64.zip" ]]
+          for file in "${files[@]}"; do
+            unzip -tq "$file"
+            sha256sum "$file"
+          done
+          if [[ $(gh release view "$tag" --json isDraft --jq .isDraft 2>/dev/null || true) == true ]]; then
+            gh release upload "$tag" "${files[@]}"
+          fi

@@ -22,6 +22,6 @@ function New-ChromierBundle([string]$edition, [string]$prefix) {
   if ($LASTEXITCODE) { throw 'zip validation failed' }
 }
 New-ChromierBundle 'lite-windows-x64' 'lite-'
-& ./node_modules/.bin/electron-builder.cmd --win dir --x64
+& ./node_modules/.bin/electron-builder.cmd --win dir --x64 --publish never
 if ($LASTEXITCODE) { throw 'embedded engine build failed' }
 New-ChromierBundle 'windows-x64' ''

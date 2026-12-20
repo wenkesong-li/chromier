@@ -7,10 +7,10 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "start": "npm run pack && open dist/0.5.0/mac-arm64/Chromier.app",
-    "pack": "npm run check && npm run build && bash package.sh",
+    "pack": "npm run check && npm run build && install-electron && bash package.sh",
     "check": "tsc --noEmit --jsx react-jsx --target es2022 --moduleResolution bundler --module esnext --skipLibCheck --strict false ui.tsx",
     "prepare:proxy": "node scripts/prepare.mjs",
-    "pack:win": "npm run check && npm run build && powershell -NoProfile -File scripts/windows.ps1"
+    "pack:win": "npm run check && npm run build && install-electron && powershell -NoProfile -File scripts/windows.ps1"
   },
   "build": {
     "appId": "local.chromier.engine",

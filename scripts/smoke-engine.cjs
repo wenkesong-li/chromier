@@ -3,9 +3,10 @@ const { spawn } = require("node:child_process"),
   path = require("node:path"),
   os = require("node:os");
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "chromier-smoke-"));
+const id = require("node:crypto").randomUUID();
 const engine = spawn(
   process.argv[2],
-  ["--user-data-dir=" + path.join(root, "engine")],
+  ["--user-data-dir=" + path.join(root, "embedded", id)],
   { stdio: ["pipe", "pipe", "inherit"] },
 );
 const timeout = setTimeout(() => engine.kill(), 35000);
@@ -27,7 +28,7 @@ engine.stdin.write(
   JSON.stringify({
     root,
     profile: {
-      id: require("node:crypto").randomUUID(),
+      id,
       name: "Smoke",
       lang: "zh-CN",
       home: "",

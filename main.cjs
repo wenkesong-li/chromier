@@ -20,6 +20,25 @@ const manager = { show: () => process.stdout.write("manager\n") };
 let currentWindow,
   quitting = false;
 app.commandLine.appendSwitch("lang", "zh-CN");
+// Give Chromium's sandboxed network service access to this profile's
+// persistent session before app readiness. Keep the toolbar in memory.
+const engineDir = app.getPath("userData");
+const engineId = path.basename(engineDir);
+if (
+  !process.argv.includes("--chromier-migrate") &&
+  path.basename(path.dirname(engineDir)) === "embedded" &&
+  /^[a-f0-9-]{36}$/i.test(engineId)
+) {
+  const dir = path.resolve(
+    engineDir,
+    "..",
+    "..",
+    "Partitions",
+    "profile-" + engineId,
+  );
+  require("node:fs").mkdirSync(dir, { recursive: true });
+  app.setPath("sessionData", dir);
+}
 function address(s) {
   s = s.trim();
   if (!s) return "about:blank";
@@ -38,9 +57,10 @@ const web = (url) => /^https?:\/\//i.test(url) || url === "about:blank";
 async function browse(p, root, node, proxy) {
   if (!p.lang) p = { ...p, lang: "zh-CN" };
   else if (p.lang === "system") p = { ...p, lang: "" };
-  const sess = session.fromPath(
-    path.join(root, "Partitions", "profile-" + p.id),
-  );
+  const profileDir = path.resolve(root, "Partitions", "profile-" + p.id);
+  if (path.relative(app.getPath("sessionData"), profileDir))
+    throw Error("环境目录不匹配");
+  const sess = session.defaultSession;
   let win;
   try {
     await sess.setProxy(
@@ -80,7 +100,7 @@ async function browse(p, root, node, proxy) {
       minWidth: 670,
       minHeight: 420,
       titleBarStyle: process.platform === "darwin" ? "hiddenInset" : "default",
-      webPreferences: { preload, sandbox: true },
+      webPreferences: { preload, sandbox: true, partition: "toolbar" },
     });
     if (process.platform === "win32") win.setMenu(null);
     currentWindow = win;
