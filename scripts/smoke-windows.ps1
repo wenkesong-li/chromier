@@ -32,7 +32,8 @@ foreach ($item in $lnk,$start) {
   if (!(Test-Path $item) -or $ws.CreateShortcut($item).TargetPath -ne (Resolve-Path "$dir/Chromier.exe").Path) { throw "Missing or invalid ZIP shortcut $item" }
 }
 Write-Output "ZIP shortcuts OK"
-$msi = "$PWD/dist/$version/Chromier-$version-windows-x64.msi"
+$msi = (Get-Item -LiteralPath "$PWD/dist/$version/Chromier-$version-windows-x64.msi").FullName
+Write-Output "Testing Windows Installer package $msi"
 $install = "$env:LOCALAPPDATA/Programs/Chromier"
 $profile = "$env:APPDATA/Chromier"
 if ((Test-Path $profile) -or (Test-Path $install)) { throw "MSI smoke requires a clean CI worker" }
@@ -44,9 +45,10 @@ Set-Content "$profile/libraries/$uuid.json" -Value '{"bookmarks":[{"id":"test","
 $paths = @("$profile/workspace-v4.json","$profile/tasks.json","$profile/libraries/$uuid.json")
 $before = (Get-FileHash $paths).Hash
 function Invoke-ChromierInstaller([string]$op) {
-  $log = "$env:TEMP/msi-smoke.log"
+  $log = Join-Path $root 'msi-smoke.log'
   $proc = Start-Process msiexec.exe -ArgumentList "$op `"$msi`" /qn /norestart /L*v `"$log`"" -Wait -PassThru
   if ($proc.ExitCode -ne 0) {
+    Get-Content -LiteralPath $log -Tail 24
     Select-String -Path $log -Pattern 'Return value 3|Error [0-9]+|installation failed' -Context 8,1 | Select-Object -First 3
     throw "MSI $op returned $($proc.ExitCode)"
   }
