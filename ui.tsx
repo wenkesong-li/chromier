@@ -4,6 +4,7 @@ import React, { useEffect, useState, useRef } from "react";
 import { ProxyPicker, proxyCatalog } from "./ProxyPicker";
 import { createRoot } from "react-dom/client";
 import {
+  Info,
   Fingerprint,
   ListChecks,
   Download,
@@ -270,8 +271,60 @@ const followFields = [
 const followAll = { gps: true, zone: true, lang: true };
 const followHint =
   "启动时和前台使用期间约每 5 分钟通过当前网络查询出口 IP，直连时使用本机出口。GPS 为城市级估算，语言按地区推断。";
-function FollowDialog({ items, skipped, close, save, busy }: any) {
-  const [patch, update] = useState<Record<string, boolean>>(followAll);
+const hardwareFields = [
+  ["cpu", "CPU 逻辑核数"],
+  ["ram", "设备内存估值"],
+  ["gpu", "WebGL / WebGPU"],
+];
+const hardwareHint =
+  "限制页面和专用 Worker 读取所选信息。内存保护会过滤内存请求头。开启任一项还会限制共享和服务 Worker，可能影响离线、跨标签或 3D 功能。网站仍可能通过性能推测硬件。";
+const hardwareAll = { cpu: true, ram: true, gpu: true };
+
+function HardwareCard({ value = {}, change }: any) {
+  const all = hardwareFields.every(([k]) => value[k]);
+  return (
+    <div className="followCard hardwareCard">
+      <div className="row">
+        <ShieldCheck />
+        <b>硬件隐私</b>
+        <button
+          type="button"
+          onClick={() => change("hardware", all ? {} : hardwareAll)}
+        >
+          {all ? "恢复默认" : "全部保护"}
+        </button>
+      </div>
+      <div className="hardwareOptions">
+        {hardwareFields.map(([key, label]) => (
+          <label key={key}>
+            <input
+              type="checkbox"
+              checked={!!value[key]}
+              onChange={(e) =>
+                change("hardware", { ...value, [key]: e.target.checked })
+              }
+            />
+            {label}
+          </label>
+        ))}
+      </div>
+      <small>{hardwareHint}</small>
+    </div>
+  );
+}
+function PreferencesDialog({
+  items,
+  skipped,
+  close,
+  save,
+  busy,
+  hardware,
+}: any) {
+  const fields = hardware ? hardwareFields : followFields;
+  const Icon = hardware ? ShieldCheck : Globe2;
+  const [patch, update] = useState<Record<string, boolean>>(
+    hardware ? {} : followAll,
+  );
   const [convert, allow] = useState(false);
   const native = items.filter((p) => p.engine === "chrome").length;
   const canConvert = Object.values(patch).some(Boolean);
@@ -288,23 +341,28 @@ function FollowDialog({ items, skipped, close, save, busy }: any) {
         }}
       >
         <div className="row top">
-          <h2>批量跟随出口 IP</h2>
+          <h2>{hardware ? "批量设置硬件隐私" : "批量跟随出口 IP"}</h2>
           <Btn title="关闭" icon={X} onClick={close} />
         </div>
-        <p>{followHint}</p>
+        <p>{hardware ? hardwareHint : followHint}</p>
         <div className="row followActions">
-          <button type="button" onClick={() => update(followAll)}>
-            <Globe2 />
-            全部跟随
+          <button
+            type="button"
+            onClick={() => update(hardware ? hardwareAll : followAll)}
+          >
+            <Icon />
+            {hardware ? "全部保护" : "全部跟随"}
           </button>
           <button
             type="button"
-            onClick={() => update({ gps: false, zone: false, lang: false })}
+            onClick={() =>
+              update(Object.fromEntries(fields.map(([k]) => [k, false])))
+            }
           >
             全部恢复
           </button>
         </div>
-        {followFields.map(([key, name]) => (
+        {fields.map(([key, name]) => (
           <label className="followField" key={key}>
             {name}
             <select
@@ -317,8 +375,12 @@ function FollowDialog({ items, skipped, close, save, busy }: any) {
               }}
             >
               <option value="">保持不变</option>
-              <option value="true">跟随出口 IP</option>
-              <option value="false">恢复原设置</option>
+              <option value="true">
+                {hardware ? "限制读取" : "跟随出口 IP"}
+              </option>
+              <option value="false">
+                {hardware ? "浏览器默认" : "恢复原设置"}
+              </option>
             </select>
           </label>
         ))}
@@ -527,7 +589,7 @@ function ProxyDialog({
   );
 }
 function App() {
-  const [following, editFollow] = useState<any>(null);
+  const [preferences, editPreferences] = useState<any>(null);
   const [editor, editProxies] = useState<any>(null);
   const [multi, setMulti] = useState(false);
   const [hideBatch, dismiss] = useState(false);
@@ -589,6 +651,12 @@ function App() {
     } finally {
       B(false);
     }
+  }
+  const about = useRef<HTMLDialogElement>(null);
+  const [linkError, setLinkError] = useState("");
+  function showAbout() {
+    setLinkError("");
+    about.current?.showModal();
   }
   const [tools, setTools] = useState(false);
   const [nativePreview, enableNative] = useState(
@@ -691,7 +759,9 @@ function App() {
     load();
     api.on("changed", load);
     api.on("warning", error);
+    api.on("about", showAbout);
     window.onkeydown = (e) => {
+      if (about.current?.open) return;
       if ((isWin ? e.ctrlKey : e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         searchSpaces();
@@ -709,7 +779,7 @@ function App() {
         }
         setMulti(false);
         editProxies(null);
-        editFollow(null);
+        editPreferences(null);
         setAction(null);
         mark([]);
         selectNode("");
@@ -958,6 +1028,10 @@ function App() {
           </div>
         )}
         <footer>
+          <button className="aboutLink" onClick={showAbout}>
+            <Info />
+            关于我们
+          </button>
           <div className="themeRow">
             {[
               [Monitor, "system", "跟随系统"],
@@ -1287,7 +1361,9 @@ function App() {
                     {checked.length ? "已选 " + checked.length : "全选"}
                   </button>
                   {multi && !checked.length && (
-                    <small>勾选后可批量测试、设置代理或跟随出口 IP</small>
+                    <small>
+                      勾选后可批量测试、配置代理、出口跟随或硬件隐私
+                    </small>
                   )}
                   {!!checked.length && (
                     <>
@@ -1341,7 +1417,7 @@ function App() {
                           !data.engineAvailable || busy || !launchable.length
                         }
                         onClick={() =>
-                          editFollow({
+                          editPreferences({
                             items: launchable,
                             skipped: checked.length - launchable.length,
                           })
@@ -1349,6 +1425,21 @@ function App() {
                       >
                         <Globe2 />
                         跟随出口 IP
+                      </button>
+                      <button
+                        disabled={
+                          !data.engineAvailable || busy || !launchable.length
+                        }
+                        onClick={() =>
+                          editPreferences({
+                            hardware: true,
+                            items: launchable,
+                            skipped: checked.length - launchable.length,
+                          })
+                        }
+                      >
+                        <ShieldCheck />
+                        硬件隐私
                       </button>
                       <button
                         onClick={() => {
@@ -1877,15 +1968,59 @@ function App() {
           )}
         </section>
       </main>
-      {following && (
-        <FollowDialog
-          {...following}
+      <dialog
+        className="aboutChromier"
+        aria-labelledby="about-name"
+        ref={about}
+        onClick={(e) => {
+          if (e.target === about.current) about.current?.close();
+        }}
+      >
+        <section>
+          <div className="row top">
+            <strong>关于我们</strong>
+            <Btn title="关闭" icon={X} onClick={() => about.current?.close()} />
+          </div>
+          <img src="mark.svg" width="72" height="72" alt="" />
+          <h2 id="about-name">Chromier</h2>
+          <p>正式版 v{data.version} · 作者 文可颂</p>
+          {[
+            ["作者主页", "github.com/wenkesong-li"],
+            ["软件仓库", "github.com/wenkesong-li/chromier"],
+          ].map(([label, addr]) => (
+            <button
+              className="projectLink"
+              key={addr}
+              title={"https://" + addr}
+              onClick={async () => {
+                setLinkError("");
+                try {
+                  await call("projectLink", "https://" + addr);
+                } catch {
+                  setLinkError("无法打开浏览器，请复制上方地址访问。");
+                }
+              }}
+            >
+              <b>{label}</b>
+              <span>{addr}</span>
+              <ArrowUpRight />
+            </button>
+          ))}
+          {linkError && <small role="alert">{linkError}</small>}
+        </section>
+      </dialog>
+      {preferences && (
+        <PreferencesDialog
+          {...preferences}
           busy={busy}
-          close={() => editFollow(null)}
+          close={() => editPreferences(null)}
           save={(payload) =>
             run(async () => {
-              await call("followExit", payload);
-              editFollow(null);
+              await call(
+                preferences.hardware ? "hardwarePrivacy" : "followExit",
+                payload,
+              );
+              editPreferences(null);
               setMulti(false);
               mark([]);
               await load();
@@ -2165,6 +2300,7 @@ function App() {
                         内容可能受影响。
                       </small>
                     )}
+                    <HardwareCard value={edit.hardware} change={change} />
                     <div className="pair">
                       <label>
                         设备模拟

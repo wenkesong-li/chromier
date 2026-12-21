@@ -125,23 +125,30 @@ pub fn edit(w: &mut Workspace, payload: &V) -> Res<()> {
 }
 
 pub fn follow_exit(w: &mut Workspace, payload: &V) -> Res<()> {
+    preferences(w, payload, "follow", &["gps", "zone", "lang"])
+}
+
+pub fn hardware(w: &mut Workspace, payload: &V) -> Res<()> {
+    preferences(w, payload, "hardware", storage::HARDWARE_FIELDS)
+}
+
+fn preferences(w: &mut Workspace, payload: &V, group: &str, fields: &[&str]) -> Res<()> {
     let ids = payload["ids"]
         .as_array()
         .filter(|ids| !ids.is_empty())
         .ok_or("请先选择未启动的环境")?;
-    let fields = ["gps", "zone", "lang"];
     let patch = payload["patch"]
         .as_object()
         .filter(|v| !v.is_empty())
-        .ok_or("请选择跟随项目")?;
+        .ok_or("请选择要修改的项目")?;
     if !patch
         .iter()
         .all(|(key, v)| fields.contains(&key.as_str()) && v.is_boolean())
     {
-        return Err("跟随设置无效".into());
+        return Err("批量设置无效".into());
     }
     if !helper(&w.res).is_file() {
-        return Err("跟随出口 IP 需要内嵌引擎，请重新解压正式版".into());
+        return Err("此设置需要内嵌引擎，请重新解压正式版".into());
     }
     let mut profiles = w.db.profiles.clone();
     for id in ids {
@@ -160,7 +167,7 @@ pub fn follow_exit(w: &mut Workspace, payload: &V) -> Res<()> {
             p["engine"] = json!("embedded");
         }
         for (field, flag) in patch {
-            p["follow"][field] = flag.clone();
+            p[group][field] = flag.clone();
         }
     }
     w.db.profiles = profiles;

@@ -19,7 +19,8 @@ async function show() {
     系统平台: navigator.platform,
     设备型号: info?.model || "浏览器未提供",
     触控点数: navigator.maxTouchPoints,
-    逻辑处理器: navigator.hardwareConcurrency,
+    逻辑处理器: navigator.hardwareConcurrency ?? "浏览器未提供",
+    WebGPU: navigator.gpu ? "可用" : "浏览器未提供",
     设备内存: navigator.deviceMemory
       ? navigator.deviceMemory + " GiB（约）"
       : "浏览器未提供",

@@ -61,6 +61,42 @@ function distance(a: any, b: any) {
       Math.sin(((b.lon - a.lon) * rad) / 2) ** 2;
   return Math.round(12742 * Math.asin(Math.min(1, Math.sqrt(d))));
 }
+function hardwareSignal(
+  d: any,
+  key: "cpu" | "ram" | "webgpu",
+  label: string,
+  points: number,
+) {
+  const readings = [d[key], d.frame?.[key], d.worker?.[key]];
+  const format = (value: any) =>
+    value === undefined
+      ? "未测"
+      : !value
+        ? "未提供"
+        : key === "webgpu"
+          ? "可用"
+          : value + (key === "cpu" ? " 核" : " GiB");
+  const details = ["页面", "子框架", "Worker"].map(
+    (name, i) => name + " " + format(readings[i]),
+  );
+  if (key === "ram") {
+    readings.push(d.memoryHint);
+    details.push(
+      "内存请求头 " +
+        (d.memoryHint === undefined
+          ? "未测"
+          : d.memoryHint
+            ? "已发送"
+            : "未发送"),
+    );
+  }
+  const ok = readings.some(Boolean)
+    ? false
+    : readings.includes(undefined)
+      ? null
+      : true;
+  return signal(label, details.join(" · "), points, ok);
+}
 export function evaluatePrivacy(p: any, d: any, network: any) {
   const { region, geo, base } = resolveProbe(p, network);
   const native = p.engine === "chrome",
@@ -145,7 +181,7 @@ export function evaluatePrivacy(p: any, d: any, network: any) {
     signal(
       "WebGL",
       d.gpu || (d.gl ? "未提供显卡型号" : "绘图接口不可用"),
-      12,
+      10,
       !d.gpu,
     ),
     signal(
@@ -154,8 +190,16 @@ export function evaluatePrivacy(p: any, d: any, network: any) {
       4,
       d.canvas == null ? null : !d.canvas,
     ),
-    signal("逻辑处理器", d.cpu ? d.cpu + " 个逻辑核" : "未提供", 2, !d.cpu),
-    signal("设备内存", d.ram ? "估值 " + d.ram + " GiB" : "未提供", 2, !d.ram),
+    hardwareSignal(d, "cpu", "CPU 逻辑核数", 2),
+    hardwareSignal(d, "ram", "设备内存估值", 2),
+    hardwareSignal(d, "webgpu", "WebGPU 接口", 2),
+    signal(
+      "后台接口",
+      [
+        d.shared ? "共享 Worker 可用" : "未提供共享 Worker",
+        d.service ? "服务 Worker 可用" : "未提供服务 Worker",
+      ].join(" · "),
+    ),
     signal(
       "音频 / 本地字体",
       [

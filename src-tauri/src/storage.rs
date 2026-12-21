@@ -55,11 +55,20 @@ pub struct Db {
     pub feeds: Vec<V>,
     key: Option<LessSafeKey>,
 }
+pub const HARDWARE_FIELDS: &[&str] = &["cpu", "ram", "gpu"];
+
 pub fn profile(input: &V, import: bool) -> Res<V> {
     let mut p = json!({"id":uuid(),"engine":"chrome","name":"默认环境","color":0,"group":"","note":"","home":"","proxy":"","zone":"","lang":"zh-CN","theme":"","privacy":false,"idle":0,"startup":false});
     for k in ["name", "group", "note", "zone", "lang", "theme", "engine"] {
         if input[k].is_string() {
             p[k] = input[k].clone()
+        }
+    }
+    if p["engine"] == "embedded" {
+        for &field in HARDWARE_FIELDS {
+            if let Some(value) = input["hardware"][field].as_bool() {
+                p["hardware"][field] = json!(value);
+            }
         }
     }
     if !import && p["engine"] == "embedded" {

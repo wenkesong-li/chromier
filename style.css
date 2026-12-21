@@ -2783,3 +2783,85 @@ form.markEditor {
   text-overflow: ellipsis;
   padding: 0;
 }
+
+.hardwareOptions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin: 13px 0 8px;
+}
+.hardwareCard .hardwareOptions label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  cursor: pointer;
+  font-size: 12px;
+}
+.hardwareOptions input[type=checkbox] {
+  margin: 0;
+  accent-color: var(--brand);
+}
+.fpSettings {
+  flex-wrap: wrap;
+}
+
+.shell footer .aboutLink {
+  margin: 0 0 0 -10px;
+  color: var(--muted);
+  width: fit-content;
+}
+.aboutChromier {
+  padding: 0;
+  width: min(428px, 92vw);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--paper);
+  color: var(--inkText);
+  text-align: center;
+  box-shadow: 0 24px 76px #11132b29;
+}
+.aboutChromier::backdrop {
+  background: #10172c50;
+}
+.aboutChromier section {
+  padding: 14px 22px 24px;
+}
+.aboutChromier .top {
+  justify-content: space-between;
+  font-size: 14px;
+}
+.aboutChromier h2 {
+  margin: 9px 0 3px;
+  font-size: 25px;
+  letter-spacing: -0.6px;
+}
+.aboutChromier p {
+  margin: 0 0 24px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.shell .aboutChromier .projectLink {
+  width: 100%;
+  padding: 13px;
+  margin-top: 6px;
+  background: var(--soft);
+  color: var(--inkText);
+  border-radius: 11px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+}
+.aboutChromier .projectLink span {
+  user-select: text;
+  color: var(--muted);
+  font-size: 12px;
+}
+.shell .aboutChromier .projectLink:hover {
+  background: var(--active);
+}
+.aboutChromier .projectLink svg {
+  color: var(--brand);
+  margin-left: auto;
+}

@@ -451,6 +451,18 @@ export function Fingerprints({
                   : current.privacy
                     ? "限制 WebRTC"
                     : "默认隐私"}
+                {Object.values(current.hardware || {}).some(Boolean) && (
+                  <span>
+                    限制读取 ·{" "}
+                    {[
+                      current.hardware.cpu && "CPU",
+                      current.hardware.ram && "内存",
+                      current.hardware.gpu && "图形",
+                    ]
+                      .filter(Boolean)
+                      .join(" / ")}
+                  </span>
+                )}
                 <button
                   disabled={busy || active.includes(current.id)}
                   onClick={() => edit(current)}

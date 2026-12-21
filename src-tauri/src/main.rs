@@ -240,6 +240,21 @@ fn refresh(state: &Shared, a: &V, new: bool) -> Res<V> {
 fn manage(state: &Shared, app: &AppHandle, op: &str, a: V) -> Res<V> {
     let id = text(&a);
     match op {
+        "projectLink" => {
+            if !matches!(id, "https://github.com/wenkesong-li" | "https://github.com/wenkesong-li/chromier") {
+                return Err("无效的项目链接".into());
+            }
+            #[cfg(target_os = "macos")]
+            let status = Command::new("/usr/bin/open").arg(id).status()?;
+            #[cfg(windows)]
+            let status = Command::new("rundll32.exe").args(["url.dll,FileProtocolHandler", id]).status()?;
+            #[cfg(not(any(target_os = "macos", windows)))]
+            let status = Command::new("xdg-open").arg(id).status()?;
+            if !status.success() {
+                return Err("无法打开项目链接".into());
+            }
+            return Ok(json!(true));
+        }
         "fingerprint" => return privacy::inspect(state, &a),
         "privacyRoute" => return privacy::route(state, &a),
         "usage" => return Ok(usage::read(state, a == "disk")),
@@ -414,6 +429,7 @@ fn manage(state: &Shared, app: &AppHandle, op: &str, a: V) -> Res<V> {
     let old = (w.db.profiles.clone(), w.db.feeds.clone());
     match op {
         "assign" => bulk::assign(&mut w, &a)?,
+        "hardwarePrivacy" => bulk::hardware(&mut w, &a)?,
         "followExit" => bulk::follow_exit(&mut w, &a)?,
         "editNodes" => bulk::edit(&mut w, &a)?,
         "profile" => {
@@ -495,6 +511,7 @@ async fn workspace(
             op.as_str(),
             "state"
                 | "usage" | "tasks" | "fingerprint" | "privacyRoute"
+                | "projectLink"
                 | "previewPermission"
                 | "preview"
                 | "probe"
@@ -514,7 +531,7 @@ async fn workspace(
 fn application_menu(app: &AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
     use tauri::menu::{MenuBuilder, SubmenuBuilder};
     let app_menu = SubmenuBuilder::new(app, "Chromier")
-        .about_with_text("关于 Chromier", None)
+        .text("about", "关于 Chromier")
         .separator()
         .hide_with_text("隐藏 Chromier")
         .hide_others_with_text("隐藏其他应用")
@@ -545,7 +562,14 @@ fn main() {
     let builder = tauri::Builder::default();
     #[cfg(target_os = "macos")]
     let builder = builder.menu(application_menu);
-    builder.on_menu_event(|app,e|{if e.id().as_ref()=="workspace"{show(app)}}).plugin(tauri_plugin_single_instance::init(|app,_,_|show(app)))
+    builder.on_menu_event(|app, e| match e.id().as_ref() {
+        "workspace" => show(app),
+        "about" => {
+            show(app);
+            let _ = app.emit("about", ());
+        }
+        _ => {}
+    }).plugin(tauri_plugin_single_instance::init(|app,_,_|show(app)))
  .setup(|app|{
  let res=app.path().resource_dir()?;
  let root=std::env::args().find_map(|s|s.strip_prefix("--user-data-dir=").map(PathBuf::from)).filter(|p|p.is_absolute()).unwrap_or(app.path().data_dir()?.join("Chromier"));

@@ -15,6 +15,7 @@ const readline = require("node:readline");
 const { openLibrary, cleanUrl } = require("./library.cjs");
 const { bindInspection, probeExit, scoreExit } = require("./reputation.cjs");
 const { resolveRegion } = require("./region.cjs");
+const { hardwarePolicy, removeMemoryHints } = require("./hardware.cjs");
 const commands = new Map();
 const dispatch = (op) => commands.get(BrowserWindow.getFocusedWindow())?.(op);
 const preload = path.join(__dirname, "bridge.cjs");
@@ -180,7 +181,9 @@ async function browse(p, root, node, proxy) {
         p.lang || app.getPreferredSystemLanguages().join(","),
       );
     setLanguage();
+    const protectHardware = hardwarePolicy(p.hardware);
     sess.webRequest.onBeforeSendHeaders((d, cb) => {
+      if (p.hardware?.ram === true) removeMemoryHints(d.requestHeaders);
       if (p.privacy || p.strict) d.requestHeaders.DNT = "1";
       if (p.lang)
         d.requestHeaders["Accept-Language"] =
@@ -428,6 +431,14 @@ async function browse(p, root, node, proxy) {
       sync();
     };
     function navigate(t, url) {
+      if (
+        protectHardware &&
+        (!t.hardwareReady || !t.wc.debugger.isAttached())
+      ) {
+        t.error = "硬件隐私尚未就绪，已阻止打开网页，请重新打开标签页";
+        sync();
+        return;
+      }
       try {
         t.error = "";
         t.url = address(url);
@@ -440,6 +451,7 @@ async function browse(p, root, node, proxy) {
     async function configure(wc, prev) {
       if (wc.isDestroyed()) return;
       if (
+        protectHardware ||
         p.strict ||
         following ||
         p.zone ||
@@ -457,7 +469,8 @@ async function browse(p, root, node, proxy) {
               disableThirdPartyCookieHeuristics: true,
             });
           }
-          if (p.follow?.gps || p.gps)
+          if (protectHardware) await protectHardware(wc.debugger);
+          if (protectHardware || p.follow?.gps || p.gps)
             wc.debugger.once("detach", () => {
               geoTabs.delete(wc);
               shared.delete(wc);
@@ -571,7 +584,7 @@ async function browse(p, root, node, proxy) {
       if (win.isDestroyed()) return;
       const view = new WebContentsView({
         webPreferences: {
-          webgl: !p.strict,
+          webgl: !p.strict && p.hardware?.gpu !== true,
           session: sess,
           preload: path.join(__dirname, "inspect-bridge.cjs"),
           sandbox: true,
@@ -684,6 +697,7 @@ async function browse(p, root, node, proxy) {
         if (wc.isDestroyed()) return;
         t.config = configure(wc);
         await t.config;
+        t.hardwareReady = true;
         if (url === "about:blank" && !wc.isDestroyed())
           await wc.loadFile("start.html", { hash: "check" });
         else if (!wc.isDestroyed() && url) navigate(t, url);
@@ -692,7 +706,7 @@ async function browse(p, root, node, proxy) {
           win.webContents.send("location");
         }
       } catch {
-        t.error = "环境参数应用失败，请检查定位、设备和时区";
+        t.error = "环境参数应用失败，请检查硬件隐私、定位、设备和时区";
         sync();
       }
     };

@@ -57,11 +57,29 @@
           }),
         ]);
       }
+      function hardware(n) {
+        return {
+          cpu: n.hardwareConcurrency ?? null,
+          ram: n.deviceMemory ?? null,
+          webgpu: !!n.gpu,
+          shared: typeof SharedWorker !== "undefined",
+          service: !!n.serviceWorker,
+        };
+      }
+      function frameInfo() {
+        const f = document.createElement("iframe");
+        document.body.append(f);
+        try {
+          return hardware(f.contentWindow.navigator);
+        } finally {
+          f.remove();
+        }
+      }
       async function workerInfo() {
         const url = URL.createObjectURL(
           new Blob(
             [
-              "postMessage({lang:navigator.language,zone:Intl.DateTimeFormat().resolvedOptions().timeZone,platform:navigator.platform})",
+              `postMessage({...(${hardware})(navigator),lang:navigator.language,zone:Intl.DateTimeFormat().resolvedOptions().timeZone,platform:navigator.platform})`,
             ],
             { type: "text/javascript" },
           ),
@@ -133,8 +151,8 @@
             : "light",
           screen: [screen.width, screen.height, devicePixelRatio],
           touch: navigator.maxTouchPoints,
-          cpu: navigator.hardwareConcurrency,
-          ram: navigator.deviceMemory,
+          ...hardware(navigator),
+          frame: await test(frameInfo),
           gl: !!gl,
           gpu,
           canvas: await test(async () => {

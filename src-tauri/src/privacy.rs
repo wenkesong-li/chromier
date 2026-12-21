@@ -82,7 +82,7 @@ fn exchange(mut stream: TcpStream, origin: &str, route: &str) -> Res<Option<V>> 
             return Ok(None);
         }
         if req.method == Some("GET") {
-            write!(stream,"HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nCache-Control: no-store\r\nContent-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; connect-src 'self'; worker-src blob:; frame-ancestors 'none'\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",PAGE.len(),PAGE)?;
+            write!(stream,"HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nCache-Control: no-store\r\nAccept-CH: Sec-CH-Device-Memory, Device-Memory\r\nContent-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; connect-src 'self'; worker-src blob:; frame-ancestors 'none'\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",PAGE.len(),PAGE)?;
             return Ok(None);
         }
         if req.method != Some("POST") || get("Origin") != origin {
@@ -99,6 +99,7 @@ fn exchange(mut stream: TcpStream, origin: &str, route: &str) -> Res<Option<V>> 
         if !d.is_object() || !d["storage"].is_array() {
             return Ok(None);
         }
+        d["memoryHint"] = json!(!get("Sec-CH-Device-Memory").is_empty() || !get("Device-Memory").is_empty());
         d["accept"] = json!(get("Accept-Language"));
         d["dnt"] = json!(get("DNT") == "1");
         d["uaMatch"] = json!(get("User-Agent") == text(&d["ua"]));
