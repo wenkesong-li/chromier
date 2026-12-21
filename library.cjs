@@ -26,7 +26,26 @@ function cleanUrl(value) {
     return "";
   }
 }
+// Only the bookmark library accepts scripts. History and navigation remain HTTP(S) only.
+function bookmarkUrl(value) {
+  const raw = String(value ?? "").trim();
+  if (/^javascript:/i.test(raw)) {
+    const body = raw.slice(11).trim();
+    return body && body.length <= 131072 && !body.includes("\0")
+      ? "javascript:" + body
+      : "";
+  }
+  return cleanUrl(raw);
+}
 function parseBookmarks(text) {
+  let skipped = 0;
+  const names = new Set();
+  const group = () =>
+    folders
+      .filter(
+        (f) => f && !["书签栏", "Bookmarks bar", "书签工具栏"].includes(f),
+      )
+      .join(" / ");
   const list = [],
     folders = [];
   let key = "",
@@ -37,6 +56,7 @@ function parseBookmarks(text) {
     onopentag(tag, attrs) {
       if (tag === "dl") {
         folders.push(next);
+        if (next && group()) names.add(group());
         next = "";
       }
       if (tag === "a" || tag === "h3") {
@@ -53,18 +73,16 @@ function parseBookmarks(text) {
       if (key !== tag) return;
       if (tag === "h3") next = label.trim();
       else {
-        const url = cleanUrl(href);
+        const url = bookmarkUrl(href);
+        if (!url) skipped++;
         if (url)
           list.push({
             id: id(),
-            title: label.trim() || url,
+            title:
+              label.trim() ||
+              (url.startsWith("javascript:") ? "脚本书签" : url),
             url,
-            folder: folders
-              .filter(Boolean)
-              .filter(
-                (f) => !["书签栏", "Bookmarks bar", "书签工具栏"].includes(f),
-              )
-              .join(" / "),
+            folder: group(),
             time: Date.now(),
           });
       }
@@ -72,9 +90,9 @@ function parseBookmarks(text) {
     },
   });
   parser.end(text);
-  return list;
+  return { list, skipped, names };
 }
-function exportBookmarks(items) {
+function exportBookmarks(items, folders) {
   const escape = (s) =>
     s
       .replaceAll("&", "&amp;")
@@ -95,6 +113,7 @@ function exportBookmarks(items) {
     if (!groups.has(b.folder)) groups.set(b.folder, []);
     groups.get(b.folder).push(b);
   }
+  for (const f of folders) if (!groups.has(f)) groups.set(f, []);
   for (const [folder, group] of groups) {
     if (folder) lines.push("<DT><H3>" + escape(folder) + "</H3>", "<DL><p>");
     for (const b of group)
@@ -121,7 +140,17 @@ function openLibrary(profile) {
       : { bookmarks: [], history: [], downloads: [], bar: true };
     for (const k of ["bookmarks", "history", "downloads"])
       if (!Array.isArray(data[k])) throw Error();
-    for (const b of [...data.bookmarks, ...data.history]) {
+    data.folders ??= [];
+    if (
+      !Array.isArray(data.folders) ||
+      data.folders.some((f) => typeof f !== "string")
+    )
+      throw Error();
+    for (const b of data.bookmarks) {
+      if (!bookmarkUrl(b.url) || typeof b.title !== "string") throw Error();
+      b.url = bookmarkUrl(b.url);
+    }
+    for (const b of data.history) {
       if (!cleanUrl(b.url) || typeof b.title !== "string") throw Error();
     }
   } catch {
@@ -253,12 +282,20 @@ function openLibrary(profile) {
         show("resize");
       }
       if (op === "bookmark") {
-        const url = cleanUrl(a.url);
-        if (!url) return toast("书签仅支持网页地址");
-        const existing = mark || data.bookmarks.find((b) => b.url === url);
+        const url = bookmarkUrl(a.url);
+        if (!url)
+          return toast(
+            "请填写 HTTP(S) 网址或有效的 javascript: 脚本（最多 131072 个字符）",
+          );
+        if (a.id && !mark) return toast("原书签已删除");
+        if (data.bookmarks.some((b) => b.url === url && b !== mark))
+          return toast("该地址已收藏，请编辑原书签");
+        const existing = mark;
         const value = {
           id: existing?.id || id(),
-          title: a.title.trim() || url,
+          title:
+            a.title.trim() ||
+            (url.startsWith("javascript:") ? "脚本书签" : url),
           url,
           folder: a.folder.trim(),
           time: existing?.time || Date.now(),
@@ -268,6 +305,45 @@ function openLibrary(profile) {
         changed();
         show("close");
         toast("已保存书签");
+      }
+      if (op === "folderEdit") {
+        const from = String(a.from || ""),
+          to = String(a.to || "").trim();
+        const names = new Set([
+          ...data.folders,
+          ...data.bookmarks.map((b) => b.folder).filter(Boolean),
+        ]);
+        if (from && !names.has(from)) return toast("文件夹不存在");
+        if (!to && !from) return toast("请输入文件夹名");
+        if (to && names.has(to)) return toast("文件夹已存在");
+        if (from)
+          for (const b of data.bookmarks) if (b.folder === from) b.folder = to;
+        data.folders = data.folders.filter((f) => f !== from);
+        if (to) data.folders.push(to);
+        changed();
+        show("bookmarks");
+        toast(to ? "已保存文件夹" : "已移除文件夹，书签已移至书签栏");
+      }
+      if (op === "batchMarks") {
+        const ids = new Set(a.ids);
+        const selected = data.bookmarks.filter((b) => ids.has(b.id));
+        if (!selected.length) return;
+        if (a.remove) {
+          const res = await dialog.showMessageBox(win, {
+            type: "warning",
+            buttons: ["取消", "删除"],
+            defaultId: 0,
+            cancelId: 0,
+            message: "删除所选 " + selected.length + " 条书签？",
+            detail: "仅影响当前环境，删除后无法撤销。",
+          });
+          if (closed || res.response !== 1) return;
+          data.bookmarks = data.bookmarks.filter((b) => !ids.has(b.id));
+        } else {
+          for (const b of selected) b.folder = String(a.folder || "").trim();
+        }
+        changed();
+        toast("已处理 " + selected.length + " 条书签");
       }
       if (op === "deleteMark") {
         data.bookmarks = data.bookmarks.filter((b) => b.id !== a);
@@ -310,23 +386,39 @@ function openLibrary(profile) {
         const src = res.filePaths[0];
         if (fs.statSync(src).size > 12 * 1024 * 1024)
           return toast("请选择小于 12 MB 的书签文件");
-        const items = parseBookmarks(fs.readFileSync(src, "utf8")),
+        const {
+            list: items,
+            skipped,
+            names,
+          } = parseBookmarks(fs.readFileSync(src, "utf8")),
           seen = new Set(data.bookmarks.map((b) => b.url));
-        let count = 0;
+        data.folders = [...new Set([...data.folders, ...names])];
+        let count = 0,
+          scripts = 0;
         for (const b of items)
           if (!seen.has(b.url)) {
             data.bookmarks.push(b);
             seen.add(b.url);
             count++;
+            if (b.url.startsWith("javascript:")) scripts++;
           }
         changed();
-        toast(
-          "导入 " +
-            count +
-            " 个书签，跳过 " +
+        await dialog.showMessageBox(win, {
+          type: "info",
+          buttons: ["完成"],
+          message: "已导入 " + count + " 条书签",
+          detail:
+            "普通网页 " +
+            (count - scripts) +
+            " 条 · 脚本 " +
+            scripts +
+            " 条\n跳过重复地址 " +
             (items.length - count) +
-            " 个重复地址",
-        );
+            " 条，无效、过长或不支持的地址 " +
+            skipped +
+            " 条。" +
+            (scripts ? "\n导入不会执行脚本。请先核对代码和来源。" : ""),
+        });
       }
       if (op === "exportMarks") {
         const res = await dialog.showSaveDialog(win, {
@@ -335,9 +427,13 @@ function openLibrary(profile) {
           filters: [{ name: "书签 HTML", extensions: ["html"] }],
         });
         if (!closed && !res.canceled) {
-          fs.writeFileSync(res.filePath, exportBookmarks(data.bookmarks), {
-            mode: 0o600,
-          });
+          fs.writeFileSync(
+            res.filePath,
+            exportBookmarks(data.bookmarks, data.folders),
+            {
+              mode: 0o600,
+            },
+          );
           toast("书签已导出");
         }
       }

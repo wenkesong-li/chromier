@@ -45,6 +45,50 @@ function checkBranding(engine) {
   console.log("Manager and engine icons and start page logo OK");
 }
 checkBranding(process.argv[2]);
+// Exercise the shipped engine against a loopback page and a temporary MV3 content script.
+const extension = randomUUID(),
+  folder = path.join(root, "extensions", extension);
+fs.mkdirSync(folder, { recursive: true });
+fs.writeFileSync(
+  path.join(folder, "manifest.json"),
+  JSON.stringify({
+    manifest_version: 3,
+    name: "Chromier local check",
+    version: "1.0",
+    content_scripts: [{ matches: ["http://127.0.0.1/*"], js: ["probe.js"] }],
+  }),
+);
+fs.writeFileSync(
+  path.join(folder, "probe.js"),
+  'document.documentElement.dataset.addon="active"',
+);
+fs.mkdirSync(path.join(root, "libraries"));
+fs.writeFileSync(
+  path.join(root, "libraries", id + ".json"),
+  JSON.stringify({
+    bookmarks: [
+      {
+        id: randomUUID(),
+        title: "Manual only",
+        url: "javascript:document.title='unexpected'",
+        folder: "",
+        time: Date.now(),
+      },
+    ],
+    history: [],
+    downloads: [],
+    bar: true,
+  }),
+);
+let extensionOK = false;
+const page = require("node:http").createServer((req, res) => {
+  if (req.url === "/ok") extensionOK = true;
+  res.setHeader("Content-Type", "text/html");
+  res.end(`<title>local</title><script>
+ const poll=setInterval(()=>{if(document.documentElement.dataset.addon==="active"&&document.title==="local"){
+ clearInterval(poll);fetch("/ok")
+ }},80)</script>`);
+});
 let ready = false,
   preview = false;
 function exchange(input, output) {
@@ -53,7 +97,13 @@ function exchange(input, output) {
     .on("line", (line) => {
       if (line === "ready") {
         ready = true;
-        setTimeout(() => output.write("preview\n"), 1200);
+        const start = Date.now();
+        const wait = setInterval(() => {
+          if (extensionOK || Date.now() - start > 12000) {
+            clearInterval(wait);
+            output.write("preview\n");
+          }
+        }, 200);
       }
       if (line.startsWith("preview:/9j/") && line.length > 100) {
         preview = true;
@@ -63,7 +113,15 @@ function exchange(input, output) {
   output.write(
     JSON.stringify({
       root,
-      profile: { id, name: "Smoke", lang: "zh-CN", home: "" },
+      profile: {
+        id,
+        name: "Smoke",
+        lang: "zh-CN",
+        home: "http://127.0.0.1:" + page.address().port + "/",
+        extensions: [
+          { id: extension, name: "Chromier local check", version: "1.0" },
+        ],
+      },
     }) + "\n",
   );
 }
@@ -95,11 +153,20 @@ function launch() {
   const timeout = setTimeout(() => engine.kill(), 35000);
   if (!win) exchange(engine.stdout, engine.stdin);
   engine.on("exit", (code) => {
+    page.close();
     if (server.listening) server.close();
     clearTimeout(timeout);
-    console.log({ ready, preview, code, directories: fs.readdirSync(root) });
-    process.exitCode = ready && preview && code === 0 ? 0 : 1;
+    console.log({
+      ready,
+      preview,
+      extensionOK,
+      code,
+      directories: fs.readdirSync(root),
+    });
+    process.exitCode = ready && preview && extensionOK && code === 0 ? 0 : 1;
   });
 }
-if (win) server.listen(0, "127.0.0.1", launch);
-else launch();
+page.listen(0, "127.0.0.1", () => {
+  if (win) server.listen(0, "127.0.0.1", launch);
+  else launch();
+});

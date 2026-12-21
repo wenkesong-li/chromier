@@ -1,10 +1,14 @@
 import { Fingerprints } from "./Fingerprints";
+import { Addons } from "./Addons";
 import { Tasks } from "./Tasks";
 import React, { useEffect, useState, useRef } from "react";
 import { ProxyPicker, proxyCatalog } from "./ProxyPicker";
 import { createRoot } from "react-dom/client";
 import {
   Info,
+  Puzzle,
+  Braces,
+  FolderPlus,
   Fingerprint,
   ListChecks,
   Download,
@@ -760,6 +764,7 @@ function App() {
     api.on("changed", load);
     api.on("warning", error);
     api.on("about", showAbout);
+    api.on("extensions", () => navigate("addons"));
     window.onkeydown = (e) => {
       if (about.current?.open) return;
       if ((isWin ? e.ctrlKey : e.metaKey) && e.key.toLowerCase() === "k") {
@@ -989,6 +994,7 @@ function App() {
         {menu("profiles", "浏览器环境", Layers, profiles.length)}
         {menu("feeds", "代理与订阅", Network, nodes.length)}
         {menu("tasks", "任务", ListChecks, jobCount)}
+        {menu("addons", "扩展管理", Puzzle, null)}
         {menu("privacy", "指纹检测中心", Fingerprint, null)}
         <div className="groups">
           {groups.length > 0 && <label>分组</label>}
@@ -1086,6 +1092,13 @@ function App() {
                 )}
                 {narrow && (
                   <Btn
+                    icon={Puzzle}
+                    title="扩展管理"
+                    onClick={() => navigate("addons")}
+                  />
+                )}
+                {narrow && (
+                  <Btn
                     icon={Network}
                     title="代理与订阅"
                     onClick={() => navigate("feeds")}
@@ -1111,11 +1124,13 @@ function App() {
                     : mode === "off"
                       ? " · 未运行"
                       : "")
-                : page === "tasks"
-                  ? "任务"
-                  : page === "privacy"
-                    ? "隐私与隔离"
-                    : "代理与订阅"}
+                : page === "addons"
+                  ? "扩展管理"
+                  : page === "tasks"
+                    ? "任务"
+                    : page === "privacy"
+                      ? "隐私与隔离"
+                      : "代理与订阅"}
             </span>
             <Usage />
           </div>
@@ -1193,6 +1208,7 @@ function App() {
             selection={fpSelection}
             edit={(p) => E({ ...p })}
           />
+          {page === "addons" && <Addons data={data} call={call} ask={ask} />}
           <Tasks
             visible={page === "tasks"}
             profiles={profiles}
@@ -1217,96 +1233,102 @@ function App() {
               </button>
             </div>
           )}
-          {page !== "privacy" && page !== "tasks" && showTools && (
-            <div className="filters">
-              {page === "profiles" && (
-                <div className="seg">
-                  {[
-                    ["all", "全部"],
-                    ["live", "运行中"],
-                    ["off", "未运行"],
-                  ].map(([key, title]) => (
-                    <button
-                      className={mode === key ? "picked" : ""}
-                      key={key}
-                      onClick={() => modeSet(key)}
-                    >
-                      {title}
-                    </button>
-                  ))}
+          {page !== "addons" &&
+            page !== "privacy" &&
+            page !== "tasks" &&
+            showTools && (
+              <div className="filters">
+                {page === "profiles" && (
+                  <div className="seg">
+                    {[
+                      ["all", "全部"],
+                      ["live", "运行中"],
+                      ["off", "未运行"],
+                    ].map(([key, title]) => (
+                      <button
+                        className={mode === key ? "picked" : ""}
+                        key={key}
+                        onClick={() => modeSet(key)}
+                      >
+                        {title}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <div className="search">
+                  <Search />
+                  <input
+                    ref={searchBox}
+                    placeholder={
+                      page === "profiles"
+                        ? "搜索环境、分组或备注"
+                        : "搜索节点、协议、出口 IP 或网络类型"
+                    }
+                    value={q}
+                    onChange={(e) => query(e.target.value)}
+                  />
+                  {q ? (
+                    <Btn icon={X} title="清空" onClick={() => query("")} />
+                  ) : (
+                    <kbd>{keyHint("⌘K")}</kbd>
+                  )}
                 </div>
-              )}
-              <div className="search">
-                <Search />
-                <input
-                  ref={searchBox}
-                  placeholder={
-                    page === "profiles"
-                      ? "搜索环境、分组或备注"
-                      : "搜索节点、协议、出口 IP 或网络类型"
-                  }
-                  value={q}
-                  onChange={(e) => query(e.target.value)}
-                />
-                {q ? (
-                  <Btn icon={X} title="清空" onClick={() => query("")} />
-                ) : (
-                  <kbd>{keyHint("⌘K")}</kbd>
+                {page === "profiles" && (
+                  <div className="seg viewSwitch">
+                    {[
+                      [LayoutGrid, "tiles", "卡片视图"],
+                      [List, "rows", "列表视图"],
+                    ].map(([Icon, key, title]: any) => (
+                      <button
+                        key={key}
+                        title={title}
+                        className={layout === key ? "picked" : ""}
+                        onClick={() => layoutSet(key)}
+                      >
+                        <Icon />
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {page === "profiles" && (
+                  <div className="row chromeTools">
+                    {!isWin && (
+                      <button
+                        className={
+                          "previewSwitch " + (nativePreview ? "on" : "")
+                        }
+                        title={
+                          nativePreview
+                            ? "关闭 Chrome 窗口预览"
+                            : "开启 Chrome 窗口预览"
+                        }
+                        onClick={toggleNative}
+                      >
+                        {nativePreview ? <Eye /> : <EyeOff />}窗口预览
+                      </button>
+                    )}
+                    <Btn
+                      icon={Upload}
+                      title="导入环境设置（新环境默认直连）"
+                      onClick={() => run(() => call("import"))}
+                    />
+                    <Btn
+                      icon={Download}
+                      title="导出环境设置"
+                      onClick={() =>
+                        ask(
+                          "仅导出环境设置和备注。导入后需重新绑定代理和启动网址。",
+                          () => run(() => call("export")),
+                        )
+                      }
+                    />
+                  </div>
                 )}
               </div>
-              {page === "profiles" && (
-                <div className="seg viewSwitch">
-                  {[
-                    [LayoutGrid, "tiles", "卡片视图"],
-                    [List, "rows", "列表视图"],
-                  ].map(([Icon, key, title]: any) => (
-                    <button
-                      key={key}
-                      title={title}
-                      className={layout === key ? "picked" : ""}
-                      onClick={() => layoutSet(key)}
-                    >
-                      <Icon />
-                    </button>
-                  ))}
-                </div>
-              )}
-              {page === "profiles" && (
-                <div className="row chromeTools">
-                  {!isWin && (
-                    <button
-                      className={"previewSwitch " + (nativePreview ? "on" : "")}
-                      title={
-                        nativePreview
-                          ? "关闭 Chrome 窗口预览"
-                          : "开启 Chrome 窗口预览"
-                      }
-                      onClick={toggleNative}
-                    >
-                      {nativePreview ? <Eye /> : <EyeOff />}窗口预览
-                    </button>
-                  )}
-                  <Btn
-                    icon={Upload}
-                    title="导入环境设置（新环境默认直连）"
-                    onClick={() => run(() => call("import"))}
-                  />
-                  <Btn
-                    icon={Download}
-                    title="导出环境设置"
-                    onClick={() =>
-                      ask(
-                        "仅导出环境设置和备注。导入后需重新绑定代理和启动网址。",
-                        () => run(() => call("export")),
-                      )
-                    }
-                  />
-                </div>
-              )}
-            </div>
-          )}
-          {page === "tasks" || page === "privacy" ? null : page ===
-            "profiles" ? (
+            )}
+          {page === "addons" ||
+          page === "tasks" ||
+          page === "privacy" ? null : page === "profiles" ? (
             <>
               {task && (scanning || !hideBatch) && (
                 <div className="scanStrip" role="status">
@@ -2563,6 +2585,9 @@ function Browser() {
     [edit, E] = useState<any>(),
     [filter, Q] = useState(""),
     [group, G] = useState(""),
+    [batchMarks, setBatch] = useState(false),
+    [picked, pick] = useState<string[]>([]),
+    [destination, dest] = useState(""),
     [term, T] = useState(""),
     [found, F] = useState<any>({}),
     [message, M] = useState(""),
@@ -2592,6 +2617,9 @@ function Browser() {
     });
     api.on("panel", (v) => {
       E(v.edit);
+      setBatch(false);
+      pick([]);
+      dest("");
       Q("");
       G("");
       more(80);
@@ -2625,8 +2653,17 @@ function Browser() {
   );
   const saved = lib.bookmarks.some((b) => b.url === current?.url);
   const folders = Array.from(
-    new Set<string>(lib.bookmarks.map((b) => b.folder).filter(Boolean)),
+    new Set<string>([
+      ...(lib.folders || []),
+      ...lib.bookmarks.map((b) => b.folder).filter(Boolean),
+    ]),
   );
+  const scripted = (b) => /^javascript:/i.test(b.url);
+  const visit = (e, b) =>
+    act("openMark", {
+      id: b.id,
+      newTab: (isWin ? e.ctrlKey : e.metaKey) || e.button === 1,
+    });
   const open = (e, url) =>
     act(
       (isWin ? e.ctrlKey : e.metaKey) || e.button === 1 ? "newUrl" : "go",
@@ -2638,6 +2675,8 @@ function Browser() {
     act("query", { text, forward, next });
   };
   const name = {
+    extensions: "扩展与脚本",
+    folderEdit: edit?.from ? "管理文件夹" : "新建文件夹",
     edit: edit?.id ? "编辑书签" : "添加书签",
     history: "历史记录",
     bookmarks: "书签管理",
@@ -2650,6 +2689,9 @@ function Browser() {
       .includes(filter.trim().toLowerCase()) &&
     (!group || b.folder === group);
   const entries = (lib[s.panel] || []).filter(match);
+  const selection = entries
+    .filter((x) => picked.includes(x.id))
+    .map((x) => x.id);
   const date = (t) =>
     new Date(t).toLocaleString("zh-CN", {
       month: "short",
@@ -2775,6 +2817,7 @@ function Browser() {
           <Download />
           {totalDownloads > 0 && <small>{totalDownloads}</small>}
         </button>
+        {cmd("extensions", Puzzle, "扩展与脚本")}
         {cmd("inspect", ShieldCheck, "查看环境参数")}
         <div className="browserRoute">
           <button
@@ -2854,7 +2897,13 @@ function Browser() {
         <WindowUsage stats={s.stats} />
       </div>
       {lib.bar && (
-        <div className="bmbar row">
+        <div
+          className="bmbar row"
+          onContextMenu={(e) => {
+            e.preventDefault();
+            act("barMenu");
+          }}
+        >
           <div className="bmstrip row">
             {!lib.bookmarks.length && (
               <span className="hint">
@@ -2863,7 +2912,16 @@ function Browser() {
               </span>
             )}
             {folders.map((f) => (
-              <button key={f} title={f} onClick={() => act("folder", f)}>
+              <button
+                key={f}
+                title={f}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  act("barMenu", f);
+                }}
+                onClick={() => act("folder", f)}
+              >
                 <Folder />
                 <span>{f}</span>
               </button>
@@ -2875,13 +2933,17 @@ function Browser() {
                   {...drag(b)}
                   key={b.id}
                   title={b.title + "\n" + b.url}
-                  onClick={(e) => open(e, b.url)}
+                  onClick={(e) => visit(e, b)}
                   onAuxClick={(e) => {
-                    if (e.button === 1) open(e, b.url);
+                    if (e.button === 1) visit(e, b);
                   }}
-                  onContextMenu={() => act("markMenu", b.id)}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    act("markMenu", b.id);
+                  }}
                 >
-                  <Globe2 />
+                  {scripted(b) ? <Braces /> : <Globe2 />}
                   <span>{b.title}</span>
                 </button>
               ))}
@@ -2940,7 +3002,78 @@ function Browser() {
             <h2>{name}</h2>
             {cmd("dismiss", X, "关闭侧栏")}
           </div>
-          {s.panel === "edit" ? (
+          {s.panel === "extensions" ? (
+            <div className="extShelf">
+              <div className="row">
+                <Braces />
+                <b className="grow">脚本书签</b>
+                <span>{s.scripts ? "每次确认" : "已关闭"}</span>
+              </div>
+              <small>仅在当前网页手动运行，导入时不会执行。</small>
+              <hr />
+              <b>本环境的扩展 · {s.extensions?.length || 0}</b>
+              {s.extensions?.map((x, i) => (
+                <div className="extLine" key={i}>
+                  <div className="row">
+                    <Puzzle />
+                    <b className="grow">{x.name}</b>
+                    <span>{x.loaded ? "已加载" : "失败"}</span>
+                  </div>
+                  <small>
+                    {x.version}　{x.error || "加载成功不代表所有 API 都可用"}
+                  </small>
+                </div>
+              ))}
+              <p>请在管理器中分配或卸载扩展，调整前先关闭本环境。</p>
+              <button className="primary" onClick={() => act("manager")}>
+                <ArrowUpRight />
+                打开扩展管理
+              </button>
+            </div>
+          ) : s.panel === "folderEdit" ? (
+            edit && (
+              <form
+                className="markEditor"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  act("folderEdit", edit);
+                }}
+              >
+                <label>
+                  文件夹名称
+                  <input
+                    required
+                    autoFocus
+                    maxLength={120}
+                    value={edit.to}
+                    onChange={(e) => E({ ...edit, to: e.target.value })}
+                  />
+                </label>
+                {edit.from && <small>移除文件夹时保留书签并移至书签栏。</small>}
+                <div className="row end">
+                  {edit.from && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        act("folderEdit", { from: edit.from, to: "" })
+                      }
+                    >
+                      移除文件夹
+                    </button>
+                  )}
+                  <button type="button" onClick={() => act("bookmarks")}>
+                    取消
+                  </button>
+                  <button
+                    className="primary"
+                    disabled={!edit.to.trim() || edit.to === edit.from}
+                  >
+                    保存
+                  </button>
+                </div>
+              </form>
+            )
+          ) : s.panel === "edit" ? (
             edit && (
               <form
                 className="markEditor"
@@ -2959,13 +3092,23 @@ function Browser() {
                   />
                 </label>
                 <label>
-                  网址
-                  <input
-                    type="url"
+                  网址或 JavaScript 脚本
+                  <textarea
+                    rows={scripted(edit) ? 6 : 3}
                     required
+                    maxLength={131083}
+                    spellCheck={false}
+                    placeholder="https:// 或 javascript:"
                     value={edit.url}
                     onChange={(e) => E({ ...edit, url: e.target.value })}
                   />
+                  {scripted(edit) && (
+                    <small className="scriptTip">
+                      {s.scripts
+                        ? "运行前会显示目标网站，请只使用可信脚本。"
+                        : "当前环境未启用脚本。可先保存，再到扩展管理启用。"}
+                    </small>
+                  )}
                 </label>
                 <label>
                   文件夹
@@ -3052,6 +3195,73 @@ function Browser() {
                   </>
                 )}
               </div>
+              {s.panel === "bookmarks" && (
+                <>
+                  <div className="row markActions">
+                    <button onClick={() => act("newMark", group)}>
+                      <Plus />
+                      新建书签
+                    </button>
+                    <button onClick={() => act("newFolder")}>
+                      <FolderPlus />
+                      新建文件夹
+                    </button>
+                    <button
+                      onClick={() => {
+                        setBatch(!batchMarks);
+                        pick([]);
+                      }}
+                    >
+                      {batchMarks ? "完成" : "批量"}
+                    </button>
+                  </div>
+                  {batchMarks && (
+                    <div className="row markActions">
+                      <button
+                        onClick={() =>
+                          pick(
+                            selection.length === entries.length
+                              ? []
+                              : entries.map((b) => b.id),
+                          )
+                        }
+                      >
+                        {selection.length ? "已选 " + selection.length : "全选"}
+                      </button>
+                      <select
+                        value={destination}
+                        aria-label="移至文件夹"
+                        onChange={(e) => dest(e.target.value)}
+                      >
+                        <option value="">书签栏</option>
+                        {folders.map((f) => (
+                          <option key={f}>{f}</option>
+                        ))}
+                      </select>
+                      <button
+                        disabled={!selection.length}
+                        onClick={() => {
+                          act("batchMarks", {
+                            ids: selection,
+                            folder: destination,
+                          });
+                          pick([]);
+                        }}
+                      >
+                        移动
+                      </button>
+                      <button
+                        disabled={!selection.length}
+                        onClick={() =>
+                          act("batchMarks", { ids: selection, remove: true })
+                        }
+                      >
+                        删除
+                      </button>
+                    </div>
+                  )}
+                </>
+              )}
               <div className="shelfList">
                 {!entries.length && (
                   <p>
@@ -3108,26 +3318,55 @@ function Browser() {
                   ) : (
                     <div
                       className="libraryRow row"
+                      onContextMenu={(e) => {
+                        if (s.panel === "bookmarks") {
+                          e.preventDefault();
+                          act("markMenu", b.id);
+                        }
+                      }}
                       {...(s.panel === "bookmarks" ? drag(b) : {})}
                       key={b.id}
                     >
+                      {batchMarks && (
+                        <input
+                          type="checkbox"
+                          aria-label={"选择 " + b.title}
+                          checked={picked.includes(b.id)}
+                          onChange={(e) =>
+                            pick(
+                              e.target.checked
+                                ? [...picked, b.id]
+                                : picked.filter((id) => id !== b.id),
+                            )
+                          }
+                        />
+                      )}
                       <button
                         className="clip"
                         title={b.url}
-                        onClick={(e) => open(e, b.url)}
+                        onClick={(e) =>
+                          s.panel === "bookmarks" ? visit(e, b) : open(e, b.url)
+                        }
                       >
                         <b>{b.title}</b>
                         <small>
                           {s.panel === "history"
                             ? date(b.time)
                             : b.folder || "书签栏"}{" "}
-                          · {new URL(b.url).hostname}
+                          ·{" "}
+                          {scripted(b)
+                            ? "JavaScript · 脚本"
+                            : new URL(b.url).hostname}
                         </small>
                       </button>
                       <Btn
-                        icon={ArrowUpRight}
-                        title="在新标签打开"
-                        onClick={() => act("newUrl", b.url)}
+                        icon={scripted(b) ? Braces : ArrowUpRight}
+                        title={scripted(b) ? "运行脚本" : "在新标签打开"}
+                        onClick={() =>
+                          s.panel === "bookmarks"
+                            ? act("openMark", { id: b.id, newTab: true })
+                            : act("newUrl", b.url)
+                        }
                       />
                       {s.panel === "bookmarks" && (
                         <Btn

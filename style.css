@@ -2865,3 +2865,195 @@ form.markEditor {
   color: var(--brand);
   margin-left: auto;
 }
+/* Per-environment extensions and the embedded library */
+.addons {
+  max-width: 1100px;
+  margin: auto;
+  padding: 10px 0 30px;
+}
+.addonLayout {
+  display: grid;
+  grid-template-columns: minmax(185px, 30%) minmax(0, 1fr);
+  gap: 22px;
+  align-items: start;
+}
+.addonNotice {
+  color: var(--brand);
+  font-size: 13px;
+  min-height: 24px;
+  margin: 8px 0;
+}
+.addonList,
+.accessPane {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 12px;
+  overflow-wrap: anywhere;
+}
+.addonList > small {
+  margin: 4px 10px 12px;
+}
+.addonList button {
+  justify-content: flex-start;
+  width: 100%;
+  gap: 12px;
+  padding: 14px 10px;
+  white-space: normal;
+  text-align: left;
+}
+.addonList button span {
+  min-width: 0;
+}
+.addonList button svg {
+  width: 20px;
+  height: 20px;
+  color: var(--brand);
+}
+.addonList .picked {
+  background: var(--active);
+  color: var(--brand);
+}
+.addons p,
+.accessNote {
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.65;
+}
+.addonList p {
+  border-top: 1px solid var(--line);
+  padding: 14px 4px 0;
+  margin: 12px 6px 5px;
+  font-size: 12px;
+}
+.accessPane {
+  padding: 20px 24px 10px;
+}
+.accessPane > .row > b {
+  font-size: 18px;
+}
+.accessNote {
+  margin: 12px 0 16px;
+  max-height: 155px;
+  overflow: auto;
+}
+.accessNote code {
+  display: inline-block;
+  max-width: 100%;
+  font-size: 12px;
+  padding: 3px 7px;
+  background: var(--soft);
+  color: var(--inkText);
+  border-radius: 6px;
+  margin: 5px 6px 0 0;
+  user-select: text;
+}
+.addonSearch {
+  padding: 0 10px;
+  background: var(--soft);
+  color: var(--muted);
+  border-radius: 9px;
+}
+.addonSearch input {
+  background: transparent;
+  border: none;
+  color: var(--inkText);
+  padding-left: 0;
+  font-size: 13px;
+}
+.addonTools {
+  padding: 12px 0;
+}
+.addons label {
+  margin: 0;
+  color: var(--inkText);
+  gap: 12px;
+}
+.addonTarget {
+  border-top: 1px solid var(--line);
+  padding: 12px 0;
+}
+.addons input[type="checkbox"],
+.libraryRow input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  margin: 0;
+  accent-color: #554bda;
+}
+.addonTarget small {
+  margin: 2px 0 0;
+}
+.addonOn,
+.extShelf span {
+  color: #159467;
+  font-size: 12px;
+}
+.addonTarget svg {
+  width: 14px;
+  height: 14px;
+}
+.addons .removeExt {
+  color: #d45558;
+  font-size: 13px;
+}
+.ask p {
+  max-height: 48vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.markActions {
+  justify-content: space-between;
+  gap: 2px;
+  background: #edeffd;
+  padding: 3px;
+  border-radius: 9px;
+}
+.markActions button {
+  font-size: 12px;
+  color: #4e46be;
+  padding: 7px;
+  gap: 4px;
+}
+.markActions select {
+  font-size: 12px;
+  flex: 1;
+  padding: 6px;
+}
+.markEditor textarea {
+  resize: vertical;
+  font:
+    12px/1.6 ui-monospace,
+    monospace;
+  margin-top: 6px;
+  word-break: break-all;
+}
+.scriptTip {
+  color: #82511a;
+  background: #fff4df;
+  padding: 8px;
+  border-radius: 8px;
+}
+.extShelf {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+  padding: 8px;
+}
+.extShelf hr {
+  border: 0;
+  border-top: 1px solid #dee3ee;
+  margin: 18px 0;
+}
+.extLine {
+  background: white;
+  border: 1px solid #eeeef6;
+  padding: 12px;
+  border-radius: 10px;
+  margin: 12px 0;
+}
+.extShelf p {
+  color: #727e93;
+}
+.extShelf button {
+  width: 100%;
+}

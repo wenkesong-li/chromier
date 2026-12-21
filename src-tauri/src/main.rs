@@ -1,4 +1,5 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
+mod addons;
 mod audit;
 mod privacy;
 mod browser;
@@ -77,6 +78,7 @@ fn start_browser(state: &Shared, app: &AppHandle, id: &str, target: Option<Strin
                 .ok_or("未找到环境")?
                 .clone();
         if let Some(url) = target.as_ref() {p["home"]=json!(url);}
+        addons::apply(&w.db.root, &mut p)?;
         let proxy = text(&p["proxy"]);
         let node = if proxy.is_empty() {
             None
@@ -116,6 +118,10 @@ fn monitor(state: Shared, app: AppHandle) {
                     if image.len() < 1000000 {
                         let _ = app.emit("preview", json!({"id":id,"image":image,"native":false}));
                     }
+                }
+                if line == "extensions" {
+                    let _ = app.emit("extensions", ());
+                    focus = true;
                 }
                 if line == "manager" {
                     focus = true
@@ -255,6 +261,8 @@ fn manage(state: &Shared, app: &AppHandle, op: &str, a: V) -> Res<V> {
             }
             return Ok(json!(true));
         }
+        "installAddon" => return addons::install(state),
+        "addons" | "setAddon" | "removeAddon" => return addons::manage(&state.lock().unwrap(), op, &a),
         "fingerprint" => return privacy::inspect(state, &a),
         "privacyRoute" => return privacy::route(state, &a),
         "usage" => return Ok(usage::read(state, a == "disk")),
@@ -510,7 +518,7 @@ async fn workspace(
         if !matches!(
             op.as_str(),
             "state"
-                | "usage" | "tasks" | "fingerprint" | "privacyRoute"
+                | "usage" | "addons" | "tasks" | "fingerprint" | "privacyRoute"
                 | "projectLink"
                 | "previewPermission"
                 | "preview"

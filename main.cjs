@@ -71,6 +71,7 @@ if (
 function address(s) {
   s = s.trim();
   if (!s) return "about:blank";
+  if (/^javascript:/i.test(s)) throw Error("请通过书签管理运行脚本");
   if (!/^[a-z]+:\/\//i.test(s))
     s = /^(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/.test(s)
       ? "http://" + s
@@ -190,6 +191,22 @@ async function browse(p, root, node, proxy) {
           p.lang + "," + p.lang.split("-")[0] + ";q=0.9";
       cb({ requestHeaders: d.requestHeaders });
     });
+    const extensions = [];
+    for (const ext of diagnostic ? [] : p.extensions || []) {
+      const item = { name: ext.name, version: ext.version, loaded: false };
+      extensions.push(item);
+      if (!/^[0-9a-f-]{36}$/i.test(ext.id)) continue;
+      try {
+        const loaded = await sess.extensions.loadExtension(
+          path.join(root, "extensions", ext.id),
+          { allowFileAccess: false },
+        );
+        item.name = loaded.name;
+        item.loaded = true;
+      } catch {
+        item.error = "加载失败，请核对清单、文件和 API 兼容性";
+      }
+    }
     const library = openLibrary(p.id);
     const display = screen.getDisplayNearestPoint(
       screen.getCursorScreenPoint(),
@@ -234,7 +251,8 @@ async function browse(p, root, node, proxy) {
       if (op === "forget") {
         recentlyClosed.length = 0;
         sync();
-      } else if (op === "close") setPanel("");
+      } else if (op === "bookmarks") setPanel("bookmarks");
+      else if (op === "close") setPanel("");
       else fit();
     });
     let audit = following ? null : node?.audit || null,
@@ -333,6 +351,8 @@ async function browse(p, root, node, proxy) {
         win.webContents.send("tabs", {
           name: p.name,
           stats,
+          extensions,
+          scripts: p.scripts === true,
           gps: p.gps,
           follow: following
             ? {
@@ -773,6 +793,73 @@ async function browse(p, root, node, proxy) {
       if (e.senderFrame !== win.webContents.mainFrame || !current) return;
       act(op, arg);
     });
+    let confirming = false;
+    async function runScript(b) {
+      if (confirming) return;
+      if (!p.scripts || diagnostic)
+        return tools.toast("脚本书签已关闭，请在管理器的「扩展管理」中启用");
+      const tab = current,
+        wc = tab.wc,
+        url = wc.getURL();
+      if (!cleanUrl(url) || wc.isLoadingMainFrame())
+        return tools.toast("请先打开加载完成的 HTTP 或 HTTPS 网页");
+      const frame = wc.mainFrame,
+        raw = b.url;
+      let source = raw.slice(11);
+      try {
+        source = decodeURIComponent(source);
+      } catch {
+        /* A literal % is valid in JavaScript. */
+      }
+      confirming = true;
+      let stale = false;
+      const invalidate = () => {
+        stale = true;
+      };
+      wc.on("did-start-navigation", invalidate);
+      try {
+        const res = await dialog.showMessageBox(win, {
+          type: "warning",
+          message: "在 " + new URL(url).origin + " 运行脚本？",
+          detail:
+            "脚本可以读取或修改此页面并向外发送数据。仅运行你已审查的代码。\n\n" +
+            b.title.slice(0, 90) +
+            "\n" +
+            source.slice(0, 360) +
+            (source.length > 360 ? "…（请在编辑中查看全文）" : ""),
+          buttons: ["取消", "仅本次运行"],
+          cancelId: 0,
+          defaultId: 0,
+          noLink: true,
+        });
+        if (res.response !== 1 || win.isDestroyed()) return;
+        if (
+          stale ||
+          current !== tab ||
+          wc.isDestroyed() ||
+          wc.mainFrame !== frame ||
+          wc.getURL() !== url ||
+          b.url !== raw ||
+          !library.data.bookmarks.includes(b)
+        )
+          return tools.toast("网页或书签已变化，已取消执行");
+        await frame.executeJavaScript(
+          "void (function(){\n" + source + "\n}).call(window)",
+          true,
+        );
+      } catch {
+        if (!win.isDestroyed())
+          tools.toast("脚本运行失败，请检查语法和页面权限");
+      } finally {
+        wc.off("did-start-navigation", invalidate);
+        confirming = false;
+      }
+    }
+    function openMark(b, newTab = false) {
+      if (!b) return;
+      if (b.url.startsWith("javascript:")) return runScript(b);
+      if (cleanUrl(b.url)) newTab ? add(b.url) : navigate(current, b.url);
+    }
     function act(op, arg) {
       if (win.isDestroyed() || !current) return;
       const t = tabs.find((t) => t.id === arg);
@@ -814,12 +901,40 @@ async function browse(p, root, node, proxy) {
           match || { url, title: wc.getTitle() || url, folder: "" },
         );
       }
+      if (op === "openMark")
+        openMark(
+          library.data.bookmarks.find((b) => b.id === arg.id),
+          arg.newTab,
+        );
+      if (op === "manager") reply("extensions\n");
+      if (op === "newMark")
+        setPanel("edit", {
+          title: "",
+          url: "",
+          folder: typeof arg === "string" ? arg : "",
+        });
+      if (op === "newFolder") setPanel("folderEdit", { from: "", to: "" });
+      if (op === "barMenu")
+        Menu.buildFromTemplate([
+          { label: "新建书签", click: () => act("newMark", arg) },
+          { label: "新建文件夹", click: () => act("newFolder") },
+          ...(arg
+            ? [
+                {
+                  label: "管理文件夹",
+                  click: () => setPanel("folderEdit", { from: arg, to: arg }),
+                },
+              ]
+            : []),
+          { label: "书签管理", click: () => setPanel("bookmarks") },
+          { label: "导入书签…", click: () => act("importMarks") },
+        ]).popup({ window: win });
       if (op === "editMark")
         setPanel(
           "edit",
           library.data.bookmarks.find((b) => b.id === arg),
         );
-      if (["bookmarks", "history", "downloads"].includes(op))
+      if (["bookmarks", "history", "downloads", "extensions"].includes(op))
         setPanel(panel === op ? "" : op);
       if (op === "dismiss") setPanel("");
       if (op === "print") wc.print();
@@ -866,6 +981,8 @@ async function browse(p, root, node, proxy) {
             type: "checkbox",
             checked: library.data.bar,
           },
+          entry("新建书签", "newMark"),
+          entry("扩展管理", "extensions"),
           entry("书签管理", "bookmarks", "CmdOrCtrl+Alt+B"),
           entry("历史记录", "history", "CmdOrCtrl+Y"),
           entry("下载内容", "downloads", "CmdOrCtrl+Shift+J"),
@@ -912,7 +1029,14 @@ async function browse(p, root, node, proxy) {
         const b = library.data.bookmarks.find((b) => b.id === arg);
         if (b)
           Menu.buildFromTemplate([
-            { label: "在新标签打开", click: () => add(b.url) },
+            {
+              label: b.url.startsWith("javascript:")
+                ? "运行脚本…"
+                : "在新标签打开",
+              click: () => openMark(b, true),
+            },
+            { label: "新建书签", click: () => act("newMark", b.folder) },
+            { label: "新建文件夹", click: () => act("newFolder") },
             { label: "编辑书签", click: () => setPanel("edit", b) },
             { label: "复制链接", click: () => clipboard.writeText(b.url) },
             { label: "删除书签", click: () => act("deleteMark", arg) },
@@ -920,19 +1044,28 @@ async function browse(p, root, node, proxy) {
       }
       if (op === "folder") {
         const marks = library.data.bookmarks.filter((b) => b.folder === arg);
-        if (marks.length)
-          Menu.buildFromTemplate(
-            marks.map((b) => ({
-              label: b.title.slice(0, 100),
-              click: () => navigate(current, b.url),
-            })),
-          ).popup({ window: win });
+        Menu.buildFromTemplate([
+          { label: "在此新建书签", click: () => act("newMark", arg) },
+          {
+            label: "管理文件夹",
+            click: () => setPanel("folderEdit", { from: arg, to: arg }),
+          },
+          { type: "separator" },
+          ...marks.map((b) => ({
+            label:
+              (b.url.startsWith("javascript:") ? "[脚本] " : "") +
+              b.title.slice(0, 100),
+            click: () => openMark(b),
+          })),
+        ]).popup({ window: win });
       }
       if (
         op === "bar" ||
         [
           "bookmark",
           "moveMark",
+          "batchMarks",
+          "folderEdit",
           "deleteMark",
           "deleteVisit",
           "clearHistory",
@@ -1049,6 +1182,8 @@ app
           label: "书签",
           submenu: commandItems([
             ["收藏此页", "star"],
+            ["新建书签", "newMark"],
+            ["新建文件夹", "newFolder"],
             ["显示或隐藏书签栏", "bar"],
             ["书签管理", "bookmarks"],
             ["导入书签…", "importMarks"],
