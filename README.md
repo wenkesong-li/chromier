@@ -6,9 +6,19 @@
 
 [下载 v1.0.0](https://github.com/wenkesong-li/chromier/releases/tag/v1.0.0) · [使用与排障](docs/guide.md) · [开发与打包](docs/build.md)
 
+作者 [文可颂](https://github.com/wenkesong-li) · [作者的公开仓库](https://github.com/wenkesong-li?tab=repositories) · [Chromier 软件仓库](https://github.com/wenkesong-li/chromier)
+
+## v1.1.0 实测
+
+在「浏览器环境」里选中已关闭的空间，点击「硬件隐私」，可分别限制 CPU 逻辑核数、设备内存估值和图形接口。只想改一个环境时，打开「编辑设置」即可。具体步骤见[硬件隐私](docs/guide.md#硬件隐私)。
+
+![Chromier 侧栏与指纹检测中心，两个临时环境完成离线测试](docs/images/privacy-results.jpg)
+
+图为 Apple 芯片 Mac 上的本地测试。「东京测试」只限制 CPU 和内存，得 84 分。「柏林隐私」同时开启图形保护和增强隐私，得 100 分。两组相差的 16 分来自 WebGL、Canvas 和 WebGPU。分数只覆盖检测中心列出的项目，无法保证匿名。查看[逐项读数与批量设置截图](docs/guide.md#硬件隐私)。
+
 ## 下载
 
-每个平台提供一个正式包，包含内嵌 Chromium，也可使用已安装的 Google Chrome。
+本节链接指向已发布的 v1.0.0。要体验 v1.1.0 的硬件隐私设置，请按[构建指南](docs/build.md)从当前源码打包。每个平台提供一个正式包，包含内嵌 Chromium，也可使用已安装的 Google Chrome。
 
 | 平台 | 正式版 |
 | --- | --- |
@@ -37,6 +47,7 @@
 | 功能 | 本机 Google Chrome | 内嵌 Chromium |
 | --- | --- | --- |
 | 指纹检测 | 本机 Chrome 无头模式 | 内嵌引擎临时空间，支持增强隐私 |
+| 硬件隐私 | 使用本机浏览器设置 | 支持单独和批量限制 CPU、内存、WebGL 与 WebGPU |
 | 登录状态、书签、历史 | 独立 Chrome 用户目录，支持 Chrome 自带功能 | 独立分区，内置书签、历史和下载管理 |
 | 当前代理及评分 | 在管理器的环境卡片查看 | 管理器和浏览器顶部，可在当前会话重测 |
 | 语言、时区、外观与隐私偏好 | 使用 Chrome 和系统设置 | 在环境设置中调整 |
@@ -46,6 +57,16 @@
 | 窗口缩略图 | macOS 14 及以上可授权开启 | 支持 |
 
 两个模式分别保存数据，切换后不会自动复制登录状态。Chromier 提供环境隔离和部分浏览偏好设置，无法保证设备指纹唯一或匿名。IP 纯净度是基于可用证据的估计，测速显示 HTTPS 响应延迟，单位为毫秒。
+
+## 参考项目
+
+| 项目 | 在设计中参考的内容 |
+| --- | --- |
+| [Safarier](https://github.com/Cd1s/safarier) | 用侧栏组织环境、代理和订阅的操作流程 |
+| [Ego Lite](https://github.com/citrolabs/ego-lite) | 空间概览、窗口预览和收起侧栏后的布局 |
+| [Donut Browser](https://github.com/donutbrowser/donutbrowser) | 多环境管理和桌面端架构的方案对比 |
+
+感谢以上项目提供的设计思路。Chromier 的实际依赖及许可信息见下方维护说明。
 
 ## 维护
 

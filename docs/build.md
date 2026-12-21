@@ -7,6 +7,7 @@
 - `ui.tsx`、`ProxyPicker.tsx`、`Tasks.tsx` 和 `style.css` 实现管理器、可搜索的代理列表和浏览器工具栏。修改源文件后运行 `npm run build`，不要直接修改生成的 ui.js 或 web-dist。
 - `src-tauri/src/main.rs` 负责桌面窗口和命令分发。browser、network、bulk、storage、usage、tasks、audit 模块分别处理浏览器进程、代理、批量任务、工作区、资源、任务和出口检测。windows.rs 封装 Windows 系统调用。
 - `main.cjs` 启动独立的 Electron 进程，`bridge.cjs` 和 `inspect-bridge.cjs` 提供受限接口。内嵌浏览器和管理器分别采集网络信息，评分规则集中于 `scoring.cjs`。
+- `hardware.cjs` 在内嵌标签页创建时应用硬件读取限制，并过滤内存提示请求头。修改后检查 package.json 中的打包文件清单。
 - `Fingerprints.tsx` 和 `privacyReport.ts` 负责检测队列、对比和隐私评分。`src-tauri/src/privacy.rs` 与 `diagnostic.html` 启动临时检测环境，`region.cjs` 负责解析地区。
 - `mark.svg` 为指纹标记。修改图标时同步检查 icon.icns、src-tauri/icons/icon.ico 和 icon.png 在不同尺寸的显示。
 - `vendor` 包含网络组件的许可和数据快照。平台可执行文件由准备脚本下载，SHA-256 不匹配时停止。更换版本时一并核对上游源码、许可、摘要和发布附件。
@@ -60,6 +61,8 @@ GitHub Actions 的 Windows x64 工作流可手动运行，也在 main 的代码�
 6. 创建两个仅访问本地测试页的任务，选择两个环境运行。核对四次请求、运行中环境的标签变化，编辑并保存搜索任务，验证中文和空格编码。
 7. 在受控测试页核对定位拒绝和允许路径、设备型号、触摸和屏幕尺寸。切换环境检查数据隔离，新增标签后观察内存与磁盘刷新。
 8. 打开「指纹检测中心」，分别验证默认和增强隐私模式、批量停止、分项对比及设置变更后的复测。检查临时进程与目录释放。
+9. 用临时工作区验证[硬件隐私](guide.md#硬件隐私)。批量开启保护，再单独取消一个环境的图形限制。退出并重新打开管理器，检查两份设置和本机 Chrome 的引擎类型。对比主页面、子框架、专用 Worker 和本地请求头，确认未选项目保留默认读数。
+10. 打开「关于我们」，核对版本、作者文可颂、作者主页和软件仓库。发布文档前仅使用无真实账号、订阅或出口信息的测试截图。
 
 ## 校验下载
 
