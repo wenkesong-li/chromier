@@ -1,6 +1,6 @@
 # Chromier 使用指南
 
-[首页](../README.md) · [构建与校验](build.md) · [版本变化](https://github.com/wenkesong-li/chromier/releases/tag/v1.0.0)
+[首页](../README.md) · [构建与校验](build.md) · [版本变化](https://github.com/wenkesong-li/chromier/releases/tag/v1.1.0)
 
 ## 安装和升级
 
@@ -69,7 +69,9 @@ Mac 上本机 Chrome 的窗口预览需 macOS 14 或更新版本，默认关闭�
 
 这些选项不会调整系统资源或填写虚构的硬件数值。开启任一项会限制页面使用共享 Worker 和服务 Worker，可能影响离线应用、跨标签协作或网页性能。地图和 3D 内容不可用时可恢复图形接口并检查增强隐私。已有后台服务、浏览器扩展以及通过性能计时推断的硬件特征不在本次检测范围内。
 
-在侧栏底部点击「关于我们」，或在 Mac 应用菜单选择「关于 Chromier」，可查看作者[文可颂](https://github.com/wenkesong-li)和[软件仓库](https://github.com/wenkesong-li/chromier)。
+## 关于我们
+
+应用使用深蓝底、青绿指纹与白色轨道组成的「指纹星球」图标。在侧栏底部点击「关于我们」，或在 Mac 应用菜单选择「关于 Chromier」，可查看作者[文可颂](https://github.com/wenkesong-li)和[软件仓库](https://github.com/wenkesong-li/chromier)。
 
 ![关于我们面板，包含版本、作者及软件仓库](images/about.jpg)
 

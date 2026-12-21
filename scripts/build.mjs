@@ -1,8 +1,9 @@
 import { build } from "esbuild";
 import { mkdir, copyFile } from "node:fs/promises";
 await mkdir("web-dist", { recursive: true });
-for (const file of ["index.html", "style.css", "mark.svg"])
+for (const file of ["index.html", "style.css"])
   await copyFile(file, "web-dist/" + file);
+await copyFile("src-tauri/icons/icon.png", "web-dist/mark.png");
 await build({
   entryPoints: ["manager-bridge.js"],
   bundle: true,

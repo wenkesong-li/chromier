@@ -1,14 +1,16 @@
-<p align="center"><img src="mark.svg" width="104" alt="Chromier 指纹图标"></p>
+<p align="center"><img src="mark.png" width="104" alt="Chromier 指纹星球图标"></p>
 
 # Chromier
 
 用一个中文桌面管理器打开多个独立的浏览器环境。每个环境可以有自己的浏览数据、启动网址、分组和代理。管理器使用 Tauri 与 Rust，默认调用本机 Google Chrome。正式版同时提供内嵌 Chromium，方便在地址栏旁查看当前出口。
 
-[下载 v1.0.0](https://github.com/wenkesong-li/chromier/releases/tag/v1.0.0) · [使用与排障](docs/guide.md) · [开发与打包](docs/build.md)
+[下载 v1.1.0](https://github.com/wenkesong-li/chromier/releases/tag/v1.1.0) · [使用与排障](docs/guide.md) · [开发与打包](docs/build.md)
 
 作者 [文可颂](https://github.com/wenkesong-li) · [作者的公开仓库](https://github.com/wenkesong-li?tab=repositories) · [Chromier 软件仓库](https://github.com/wenkesong-li/chromier)
 
 ## v1.1.0 实测
+
+macOS 和 Windows 的应用图标、管理器侧栏与内嵌起始页统一使用「指纹星球」。在侧栏底部打开[关于我们](docs/images/about.jpg)，可以查看版本和项目链接。
 
 在「浏览器环境」里选中已关闭的空间，点击「硬件隐私」，可分别限制 CPU 逻辑核数、设备内存估值和图形接口。只想改一个环境时，打开「编辑设置」即可。具体步骤见[硬件隐私](docs/guide.md#硬件隐私)。
 
@@ -18,14 +20,14 @@
 
 ## 下载
 
-本节链接指向已发布的 v1.0.0。要体验 v1.1.0 的硬件隐私设置，请按[构建指南](docs/build.md)从当前源码打包。每个平台提供一个正式包，包含内嵌 Chromium，也可使用已安装的 Google Chrome。
+每个平台提供一个正式包，包含内嵌 Chromium，也可使用已安装的 Google Chrome。
 
 | 平台 | 正式版 |
 | --- | --- |
-| macOS · Apple 芯片 | [Chromier-1.0.0-arm64.zip](https://github.com/wenkesong-li/chromier/releases/download/v1.0.0/Chromier-1.0.0-arm64.zip) |
-| Windows · 64 位 x86 | [Chromier-1.0.0-windows-x64.zip](https://github.com/wenkesong-li/chromier/releases/download/v1.0.0/Chromier-1.0.0-windows-x64.zip) |
+| macOS · Apple 芯片 | [Chromier-1.1.0-arm64.zip](https://github.com/wenkesong-li/chromier/releases/download/v1.1.0/Chromier-1.1.0-arm64.zip) |
+| Windows · 64 位 x86 | [Chromier-1.1.0-windows-x64.zip](https://github.com/wenkesong-li/chromier/releases/download/v1.1.0/Chromier-1.1.0-windows-x64.zip) |
 
-从发布页下载对应 ZIP 和 SHA256SUMS.txt。[校验文件](docs/build.md#校验下载)后解压。Mac 将 Chromier.app 移至应用程序目录。Windows 保留完整文件夹，运行顶层 Chromier.exe，需要 WebView2 运行时。macOS 使用本地临时签名，未经 Apple 公证。Windows 未做发布者签名。请遵守设备的安全策略。
+从发布页下载对应 ZIP 和 [SHA256SUMS.txt](https://github.com/wenkesong-li/chromier/releases/download/v1.1.0/SHA256SUMS.txt)。[校验文件](docs/build.md#校验下载)后解压。Mac 将 Chromier.app 移至应用程序目录。Windows 保留完整文件夹，运行顶层 Chromier.exe，需要 WebView2 运行时。macOS 使用本地临时签名，未经 Apple 公证。Windows 未做发布者签名。请遵守设备的安全策略。
 
 ## 第一次使用
 

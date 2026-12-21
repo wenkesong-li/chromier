@@ -9,7 +9,7 @@
 - `main.cjs` 启动独立的 Electron 进程，`bridge.cjs` 和 `inspect-bridge.cjs` 提供受限接口。内嵌浏览器和管理器分别采集网络信息，评分规则集中于 `scoring.cjs`。
 - `hardware.cjs` 在内嵌标签页创建时应用硬件读取限制，并过滤内存提示请求头。修改后检查 package.json 中的打包文件清单。
 - `Fingerprints.tsx` 和 `privacyReport.ts` 负责检测队列、对比和隐私评分。`src-tauri/src/privacy.rs` 与 `diagnostic.html` 启动临时检测环境，`region.cjs` 负责解析地区。
-- `mark.svg` 为指纹标记。修改图标时同步检查 icon.icns、src-tauri/icons/icon.ico 和 icon.png 在不同尺寸的显示。
+- `mark.png` 是「指纹星球」原图，供项目首页和内嵌起始页使用。管理器通过构建脚本复制 256 像素的 `src-tauri/icons/icon.png`。macOS 使用 `icon.icns`，Windows 使用 `src-tauri/icons/icon.ico`，更新时请同步导出这三种资源。
 - `vendor` 包含网络组件的许可和数据快照。平台可执行文件由准备脚本下载，SHA-256 不匹配时停止。更换版本时一并核对上游源码、许可、摘要和发布附件。
 
 ## 准备
@@ -47,7 +47,7 @@ npm run pack:win
 ./scripts/smoke-windows.ps1
 ```
 
-scripts/windows.ps1 仅生成一个正式版便携 ZIP。smoke-windows.ps1 在独立临时目录中检查网络组件、管理器窗口、工作区文件和内嵌引擎。smoke-engine.cjs 等待 ready，收到 JPEG 预览后要求进程正常退出。自动检查不覆盖日常登录、真实代理认证、系统休眠或所有 Windows 设备。
+scripts/windows.ps1 仅生成一个正式版便携 ZIP。smoke-windows.ps1 在独立临时目录中检查网络组件、管理器窗口、工作区文件和内嵌引擎。两端的 `smoke-engine.cjs` 会检查管理器和内嵌引擎中的应用图标，并核对打包后的起始页 Logo 与原图是否一致。Windows 还会逐一检查两个 EXE 中的各尺寸图标。随后等待 ready，收到 JPEG 预览后要求进程正常退出。自动检查不覆盖日常登录、真实代理认证、系统休眠或所有 Windows 设备。
 
 GitHub Actions 的 Windows x64 工作流可手动运行，也在 main 的代码推送时运行。成功后下载 windows-x64 构建产物，解压外层归档获得一个可分发 ZIP。若存在对应版本的发布草稿，工作流会校验并附加 Windows 正式包。
 

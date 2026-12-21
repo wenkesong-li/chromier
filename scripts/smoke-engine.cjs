@@ -8,6 +8,43 @@ const root = fs.mkdtempSync(path.join(os.tmpdir(), "chromier-smoke-"));
 const id = randomUUID(),
   token = randomUUID();
 const win = process.platform === "win32";
+// Check the actual packaged resources before starting the engine.
+function checkBranding(engine) {
+  const dir = path.dirname(path.resolve(engine));
+  const read = (name) => fs.readFileSync(path.join(__dirname, "..", name));
+  const resources = win
+    ? path.join(dir, "resources")
+    : path.join(dir, "../Resources");
+  const asar = require("@electron/asar");
+  const logo = asar.extractFile(path.join(resources, "app.asar"), "mark.png");
+  if (!logo.equals(read("mark.png"))) throw Error("Incorrect start page logo");
+  if (win) {
+    const ico = read("src-tauri/icons/icon.ico");
+    for (const executable of [path.join(dir, "../Chromier.exe"), engine]) {
+      const binary = fs.readFileSync(executable);
+      const count = ico.readUInt16LE(4);
+      if (!count) throw Error("Empty ICO");
+      for (let i = 0; i < count; i++) {
+        const size = ico.readUInt32LE(14 + 16 * i);
+        const offset = ico.readUInt32LE(18 + 16 * i);
+        if (
+          !size ||
+          offset + size > ico.length ||
+          !binary.includes(ico.subarray(offset, offset + size))
+        )
+          throw Error("Missing icon resource " + i + " in " + executable);
+      }
+    }
+  } else {
+    const icns = read("icon.icns");
+    for (const icon of ["icon.icns", "../../../icon.icns"]) {
+      if (!fs.readFileSync(path.join(resources, icon)).equals(icns))
+        throw Error("Incorrect app icon in " + icon);
+    }
+  }
+  console.log("Manager and engine icons and start page logo OK");
+}
+checkBranding(process.argv[2]);
 let ready = false,
   preview = false;
 function exchange(input, output) {

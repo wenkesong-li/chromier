@@ -983,7 +983,7 @@ function App() {
     <div className={"shell " + (narrow ? "compact" : "") + " theme-" + theme}>
       <aside>
         <div className="brand" data-tauri-drag-region="">
-          <img src="mark.svg" />
+          <img src="mark.png" />
           <span>Chromier</span>
         </div>
         {menu("profiles", "浏览器环境", Layers, profiles.length)}
@@ -1563,7 +1563,7 @@ function App() {
                               ) : (
                                 <span className="miniHome">
                                   <span>
-                                    <img src="mark.svg" alt="" />
+                                    <img src="mark.png" alt="" />
                                     {host || "Chromier"}
                                   </span>
                                   <span className="miniSearch">
@@ -1981,7 +1981,7 @@ function App() {
             <strong>关于我们</strong>
             <Btn title="关闭" icon={X} onClick={() => about.current?.close()} />
           </div>
-          <img src="mark.svg" width="72" height="72" alt="" />
+          <img src="mark.png" width="72" height="72" alt="" />
           <h2 id="about-name">Chromier</h2>
           <p>正式版 v{data.version} · 作者 文可颂</p>
           {[
