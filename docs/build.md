@@ -7,6 +7,7 @@
 - `ui.tsx`、`ProxyPicker.tsx`、`Tasks.tsx` 和 `style.css` 实现管理器、可搜索的代理列表和浏览器工具栏。修改源文件后运行 `npm run build`，不要直接修改生成的 ui.js 或 web-dist。
 - `src-tauri/src/main.rs` 负责桌面窗口和命令分发。browser、network、bulk、storage、usage、tasks、audit 模块分别处理浏览器进程、代理、批量任务、工作区、资源、任务和出口检测。windows.rs 封装 Windows 系统调用。
 - `main.cjs` 启动独立的 Electron 进程，`bridge.cjs` 和 `inspect-bridge.cjs` 提供受限接口。内嵌浏览器和管理器分别采集网络信息，评分规则集中于 `scoring.cjs`。
+- `Fingerprints.tsx` 和 `privacyReport.ts` 负责检测队列、对比和隐私评分。`src-tauri/src/privacy.rs` 与 `diagnostic.html` 启动临时检测环境，`region.cjs` 负责解析地区。
 - `mark.svg` 为指纹标记。修改图标时同步检查 icon.icns、src-tauri/icons/icon.ico 和 icon.png 在不同尺寸的显示。
 - `vendor` 包含网络组件的许可和数据快照。平台可执行文件由准备脚本下载，SHA-256 不匹配时停止。更换版本时一并核对上游源码、许可、摘要和发布附件。
 
@@ -29,14 +30,12 @@ cargo check --locked --manifest-path src-tauri/Cargo.toml
 ```sh
 npm run pack
 out="dist/$(node -p 'require("./package.json").version')"
-for edition in mac-arm64 lite-arm64; do
-  codesign --verify --deep --strict "$out/$edition/Chromier.app"
-done
+codesign --verify --deep --strict "$out/mac-arm64/Chromier.app"
 node scripts/smoke-engine.cjs "$out/mac-arm64/Chromier.app/Contents/Resources/Engine.app/Contents/MacOS/Chromier"
 for file in "$out"/*arm64.zip; do unzip -tq "$file"; done
 ```
 
-package.sh 编译管理器、打包轻量版，再将内嵌浏览器放到完整版的 Contents/Resources/Engine.app。脚本使用临时签名，验证仅能确认本地签名结构。需要组织签名与公证的分发场景须单独处理。
+package.sh 编译管理器，将内嵌浏览器放到正式包的 Contents/Resources/Engine.app。脚本使用临时签名，验证仅能确认本地签名结构。需要组织签名与公证的分发场景须单独处理。
 
 ## Windows 打包和检查
 
@@ -47,9 +46,9 @@ npm run pack:win
 ./scripts/smoke-windows.ps1
 ```
 
-scripts/windows.ps1 生成两个便携 ZIP。smoke-windows.ps1 在独立临时目录中检查网络组件、管理器窗口、工作区文件和完整版引擎。smoke-engine.cjs 等待 ready，收到 JPEG 预览后要求进程正常退出。自动检查不覆盖日常登录、真实代理认证、系统休眠或所有 Windows 设备。
+scripts/windows.ps1 仅生成一个正式版便携 ZIP。smoke-windows.ps1 在独立临时目录中检查网络组件、管理器窗口、工作区文件和内嵌引擎。smoke-engine.cjs 等待 ready，收到 JPEG 预览后要求进程正常退出。自动检查不覆盖日常登录、真实代理认证、系统休眠或所有 Windows 设备。
 
-GitHub Actions 的 Windows x64 工作流可手动运行，也在 main 的代码推送时运行。成功后下载 windows-x64 构建产物，解压外层归档获得两个可分发 ZIP。
+GitHub Actions 的 Windows x64 工作流可手动运行，也在 main 的代码推送时运行。成功后下载 windows-x64 构建产物，解压外层归档获得一个可分发 ZIP。若存在对应版本的发布草稿，工作流会校验并附加 Windows 正式包。
 
 ## 手工验收
 
@@ -58,9 +57,9 @@ GitHub Actions 的 Windows x64 工作流可手动运行，也在 main 的代码�
 3. 用受控节点验证直连、正常、认证失败、超时。筛选后批量测试，检查取消、重试和部分数据缺失时的显示。
 4. 在统一设置与逐行设置中检查长名称、组合搜索、排序、回车和 Esc。修改节点后确认旧分数清除。
 5. 在内嵌窗口点击测速，核对延迟单位、出口、分项与时间。缩小窗口检查按钮能否点击。关闭环境后确认对应进程和代理转发退出。
-
 6. 创建两个仅访问本地测试页的任务，选择两个环境运行。核对四次请求、运行中环境的标签变化，编辑并保存搜索任务，验证中文和空格编码。
 7. 在受控测试页核对定位拒绝和允许路径、设备型号、触摸和屏幕尺寸。切换环境检查数据隔离，新增标签后观察内存与磁盘刷新。
+8. 打开「指纹检测中心」，分别验证默认和增强隐私模式、批量停止、分项对比及设置变更后的复测。检查临时进程与目录释放。
 
 ## 校验下载
 
@@ -69,6 +68,6 @@ Mac 在下载目录执行 `shasum -a 256 文件名.zip`，Windows PowerShell 执
 ## 发布清单
 
 1. 同步 package.json、锁文件、Tauri 和 Cargo 版本，核对启动脚本、下载链接和版本说明。排除工作区、个人订阅、构建目录及凭据。
-2. 确认两平台的构建均来自待发布代码，检查四个 ZIP 能完整解压。检查 vendor、许可、数据文件和完整版引擎。按 vendor/SOURCE 的提交准备对应的 sing-box 源码归档。
+2. 确认两平台的构建均来自待发布代码，检查两个正式版 ZIP 能完整解压。检查 vendor、许可、数据文件和内嵌引擎。按 vendor/SOURCE 的提交准备对应的 sing-box 源码归档。
 3. 在只含本次产物的目录执行 `shasum -a 256 *.zip *.tar.gz > SHA256SUMS.txt`，再执行 `shasum -a 256 -c SHA256SUMS.txt`。
 4. 创建 GitHub Release 草稿，上传 ZIP、网络组件源码及校验清单，确认版本标签指向目标提交。发布后回读标签、发布状态和资产摘要，记录未验证的平台和签名状态。

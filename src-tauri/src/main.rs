@@ -1,5 +1,6 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 mod audit;
+mod privacy;
 mod browser;
 mod bulk;
 mod network;
@@ -239,6 +240,8 @@ fn refresh(state: &Shared, a: &V, new: bool) -> Res<V> {
 fn manage(state: &Shared, app: &AppHandle, op: &str, a: V) -> Res<V> {
     let id = text(&a);
     match op {
+        "fingerprint" => return privacy::inspect(state, &a),
+        "privacyRoute" => return privacy::route(state, &a),
         "usage" => return Ok(usage::read(state, a == "disk")),
         "previewPermission" => return Ok(preview::permission(a == true)),
         "preview" => return preview::refresh(state, app, &a),
@@ -282,7 +285,7 @@ fn manage(state: &Shared, app: &AppHandle, op: &str, a: V) -> Res<V> {
             };
             let mut profiles = state.lock().unwrap().db.profiles.clone();
             for p in &mut profiles {
-                for k in ["id", "home", "proxy", "startup", "gps", "device"] {
+                for k in ["id", "home", "proxy", "startup", "gps", "device", "follow"] {
                     p.as_object_mut().unwrap().remove(k);
                 }
             }
@@ -411,6 +414,7 @@ fn manage(state: &Shared, app: &AppHandle, op: &str, a: V) -> Res<V> {
     let old = (w.db.profiles.clone(), w.db.feeds.clone());
     match op {
         "assign" => bulk::assign(&mut w, &a)?,
+        "followExit" => bulk::follow_exit(&mut w, &a)?,
         "editNodes" => bulk::edit(&mut w, &a)?,
         "profile" => {
             let mut p = profile(&a, false)?;
@@ -490,7 +494,7 @@ async fn workspace(
         if !matches!(
             op.as_str(),
             "state"
-                | "usage" | "tasks"
+                | "usage" | "tasks" | "fingerprint" | "privacyRoute"
                 | "previewPermission"
                 | "preview"
                 | "probe"

@@ -139,7 +139,7 @@ impl Browser {
             chrome().ok_or("请先安装 Google Chrome")?
         };
         if !exe.is_file() {
-            return Err("使用内嵌 Chromium 请打开完整版，原环境数据已保留".into());
+            return Err("使用内嵌 Chromium 请重新解压正式版，原环境数据已保留".into());
         }
         let dir = if embedded {
             root.join("embedded").join(id)
@@ -161,6 +161,22 @@ impl Browser {
             None
         };
         if embedded {
+            let lang = p["startupLanguage"].as_str().unwrap_or_else(|| text(&p["lang"]));
+            cmd.env("CHROMIER_STRICT", if p["strict"] == true { "1" } else { "0" });
+            if !lang.is_empty()
+                && lang != "system"
+                && lang.len() <= 35
+                && lang.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-')
+            {
+                cmd.env("CHROMIER_LOCALE", lang);
+            } else {
+                cmd.env_remove("CHROMIER_LOCALE");
+            }
+            if p["diagnostic"] == true {
+                cmd.env("CHROMIER_DIAGNOSTIC", "1");
+            } else {
+                cmd.env_remove("CHROMIER_DIAGNOSTIC");
+            }
             #[cfg(windows)]
             cmd.stdin(Stdio::null()).stdout(Stdio::null());
             #[cfg(unix)]

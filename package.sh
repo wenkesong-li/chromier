@@ -38,10 +38,9 @@ bundle(){
  mkdir -p "$dir/$1"
  if [ -e "$target" ];then mv "$target" "$stage/previous-$1.app";fi
  ditto "$app" "$target"
- ditto -c -k --keepParent "$target" "$dir/Chromier-$version-$2arm64.zip"
+ ditto -c -k --keepParent "$target" "$dir/Chromier-$version-arm64.zip"
 }
-bundle lite-arm64 lite-
-node_modules/.bin/electron-builder --mac dir --arm64
+node_modules/.bin/electron-builder --mac dir --arm64 --publish never
 ditto dist/engine-build/mac-arm64/Chromier.app "$resources/Engine.app"
 codesign --force --deep -s - "$resources/Engine.app"
-bundle mac-arm64 ""
+bundle mac-arm64

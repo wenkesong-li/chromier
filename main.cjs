@@ -13,7 +13,8 @@ const path = require("node:path");
 const fs = require("node:fs");
 const readline = require("node:readline");
 const { openLibrary, cleanUrl } = require("./library.cjs");
-const { bindInspection, lookup } = require("./reputation.cjs");
+const { bindInspection, probeExit, scoreExit } = require("./reputation.cjs");
+const { resolveRegion } = require("./region.cjs");
 const commands = new Map();
 const dispatch = (op) => commands.get(BrowserWindow.getFocusedWindow())?.(op);
 const preload = path.join(__dirname, "bridge.cjs");
@@ -34,7 +35,19 @@ function controlInput() {
 }
 let currentWindow,
   quitting = false;
-app.commandLine.appendSwitch("lang", "zh-CN");
+const diagnostic = process.env.CHROMIER_DIAGNOSTIC === "1";
+const launchLanguage = process.env.CHROMIER_LOCALE;
+delete process.env.CHROMIER_DIAGNOSTIC;
+delete process.env.CHROMIER_LOCALE;
+if (diagnostic) app.dock?.hide();
+if (process.env.CHROMIER_STRICT === "1")
+  app.commandLine.appendSwitch("disable-reading-from-canvas");
+delete process.env.CHROMIER_STRICT;
+if (
+  launchLanguage &&
+  /^[a-zA-Z]{2,3}(-[a-zA-Z0-9]{2,8})*$/.test(launchLanguage)
+)
+  app.commandLine.appendSwitch("lang", launchLanguage);
 // Give Chromium's sandboxed network service access to this profile's
 // persistent session before app readiness. Keep the toolbar in memory.
 const engineDir = app.getPath("userData");
@@ -72,6 +85,8 @@ const web = (url) => /^https?:\/\//i.test(url) || url === "about:blank";
 async function browse(p, root, node, proxy) {
   if (!p.lang) p = { ...p, lang: "zh-CN" };
   else if (p.lang === "system") p = { ...p, lang: "" };
+  const defaults = { ...p };
+  const following = Object.values(p.follow || {}).some(Boolean);
   const profileDir = path.resolve(root, "Partitions", "profile-" + p.id);
   if (
     path.relative(
@@ -137,7 +152,9 @@ async function browse(p, root, node, proxy) {
           type: "question",
           message: origin + " 请求获取位置",
           detail:
-            "仅在此标签页向该网站提供模拟 GPS 坐标 " +
+            (p.follow?.gps
+              ? "仅在此标签页共享出口 IP 的估算位置，出口变化时将更新。当前坐标 "
+              : "仅在此标签页向该网站提供模拟 GPS 坐标 ") +
             p.gps.lat +
             ", " +
             p.gps.lon,
@@ -157,12 +174,14 @@ async function browse(p, root, node, proxy) {
         cb(false);
       }
     });
-    sess.setUserAgent(
-      sess.getUserAgent(),
-      p.lang || app.getPreferredSystemLanguages().join(","),
-    );
+    const setLanguage = () =>
+      sess.setUserAgent(
+        sess.getUserAgent(),
+        p.lang || app.getPreferredSystemLanguages().join(","),
+      );
+    setLanguage();
     sess.webRequest.onBeforeSendHeaders((d, cb) => {
-      if (p.privacy) d.requestHeaders.DNT = "1";
+      if (p.privacy || p.strict) d.requestHeaders.DNT = "1";
       if (p.lang)
         d.requestHeaders["Accept-Language"] =
           p.lang + "," + p.lang.split("-")[0] + ";q=0.9";
@@ -174,6 +193,7 @@ async function browse(p, root, node, proxy) {
     ).workArea;
     const gap = Math.min(42, Math.floor(display.width * 0.025));
     win = new BrowserWindow({
+      show: !diagnostic,
       title: p.name,
       x: display.x + gap,
       y: display.y + gap,
@@ -214,17 +234,81 @@ async function browse(p, root, node, proxy) {
       } else if (op === "close") setPanel("");
       else fit();
     });
-    let audit = node?.audit || null,
+    let audit = following ? null : node?.audit || null,
       pendingAudit = null;
+    let lastProbe = 0,
+      resolving = null,
+      regionNote = "";
     const auditController = new AbortController();
+    async function matchExit(exit, records) {
+      if (!following || win.isDestroyed()) return;
+      const next = resolveRegion(defaults, exit, records);
+      regionNote = next.note;
+      const prev = p;
+      p = { ...p, ...next };
+      if (prev.lang !== p.lang) setLanguage();
+      if (
+        prev.lang === p.lang &&
+        prev.zone === p.zone &&
+        prev.gps?.lat === p.gps?.lat &&
+        prev.gps?.lon === p.gps?.lon
+      )
+        return;
+      const active = tabs.filter((t) => t.config && !t.wc.isDestroyed());
+      const applied = await Promise.allSettled(
+        active.map((t) => {
+          t.config = t.config.catch(() => {}).then(() => configure(t.wc, prev));
+          return t.config;
+        }),
+      );
+      if (applied.some((x) => x.status === "rejected")) {
+        regionNote = "部分标签更新失败，请重新打开环境";
+        applied.forEach((result, i) => {
+          if (
+            result.status === "rejected" &&
+            !win.isDestroyed() &&
+            !active[i].wc.isDestroyed()
+          ) {
+            const { wc } = active[i];
+            geoTabs.delete(wc);
+            shared.delete(wc);
+            if (p.follow?.gps) close(active[i]);
+          }
+        });
+      } else if (active.length)
+        tools.toast("已更新出口设置，已打开的网页可刷新后查看");
+    }
     function checkExit() {
       if (pendingAudit) return pendingAudit;
       const signal = AbortSignal.any([
         auditController.signal,
         AbortSignal.timeout(25000),
       ]);
-      pendingAudit = lookup(sess, signal)
-        .catch(() => ({ error: "出口检测失败", time: Date.now() }))
+      resolving = probeExit(
+        sess,
+        following
+          ? AbortSignal.any([signal, AbortSignal.timeout(8500)])
+          : signal,
+      )
+        .catch(() => ({
+          result: { error: "出口检测失败", time: Date.now() },
+          latency: null,
+        }))
+        .then(async (probe) => {
+          const { result, latency } = probe;
+          const exit = result.base || result;
+          await matchExit(exit, result.records);
+          audit = { ...exit, latency };
+          return probe;
+        })
+        .finally(() => {
+          lastProbe = Date.now();
+          resolving = null;
+          sync();
+        });
+      pendingAudit = resolving
+        .then((probe) => scoreExit(sess, signal, probe))
+        .catch(() => audit || { error: "出口检测失败", time: Date.now() })
         .then((result) => {
           audit = result;
           return result;
@@ -247,6 +331,15 @@ async function browse(p, root, node, proxy) {
           name: p.name,
           stats,
           gps: p.gps,
+          follow: following
+            ? {
+                ...p.follow,
+                resolving: !!resolving,
+                zone: p.zone,
+                lang: p.lang,
+                note: regionNote,
+              }
+            : null,
           device: p.device,
           panel,
           finding,
@@ -344,9 +437,141 @@ async function browse(p, root, node, proxy) {
         sync();
       }
     }
+    async function configure(wc, prev) {
+      if (wc.isDestroyed()) return;
+      if (
+        p.strict ||
+        following ||
+        p.zone ||
+        p.lang ||
+        p.theme ||
+        p.gps ||
+        p.device
+      ) {
+        if (!wc.debugger.isAttached()) {
+          wc.debugger.attach("1.3");
+          if (p.strict) {
+            await wc.debugger.sendCommand("Network.setCookieControls", {
+              enableThirdPartyCookieRestriction: true,
+              disableThirdPartyCookieMetadata: true,
+              disableThirdPartyCookieHeuristics: true,
+            });
+          }
+          if (p.follow?.gps || p.gps)
+            wc.debugger.once("detach", () => {
+              geoTabs.delete(wc);
+              shared.delete(wc);
+              // A normal WebContents shutdown also emits detach. Never re-enter close.
+              if (!win.isDestroyed())
+                setImmediate(() => {
+                  if (
+                    win.isDestroyed() ||
+                    wc.isDestroyed() ||
+                    wc.debugger.isAttached()
+                  )
+                    return;
+                  const tab = tabs.find((t) => t.wc === wc);
+                  if (tab) close(tab);
+                });
+            });
+        }
+        if (prev && prev.zone !== p.zone && prev.zone)
+          await wc.debugger.sendCommand("Emulation.setTimezoneOverride", {
+            timezoneId: "",
+          });
+        if (prev && prev.lang !== p.lang && prev.lang)
+          await wc.debugger.sendCommand("Emulation.setLocaleOverride", {
+            locale: "",
+          });
+
+        if (!prev && p.theme)
+          await wc.debugger.sendCommand("Emulation.setEmulatedMedia", {
+            features: [{ name: "prefers-color-scheme", value: p.theme }],
+          });
+        if (p.zone && prev?.zone !== p.zone)
+          await wc.debugger.sendCommand("Emulation.setTimezoneOverride", {
+            timezoneId: p.zone,
+          });
+        if (p.gps && (!prev || p.follow?.gps)) {
+          await wc.debugger.sendCommand("Emulation.setGeolocationOverride", {
+            latitude: p.gps.lat,
+            longitude: p.gps.lon,
+            accuracy: p.follow?.gps ? 25000 : 30,
+          });
+          geoTabs.add(wc);
+        } else if (p.follow?.gps) {
+          geoTabs.delete(wc);
+          shared.delete(wc);
+          await wc.debugger.sendCommand("Emulation.setGeolocationOverride", {});
+        }
+        if (prev && prev.lang === p.lang) return;
+        const languages = p.lang
+          ? p.lang + "," + p.lang.split("-")[0]
+          : app.getPreferredSystemLanguages().join(",");
+        if (p.device) {
+          const model = p.device === "Pixel 8" ? "Pixel 8" : "SM-S911B";
+          const version = process.versions.chrome;
+          const major = version.split(".")[0];
+          const width = model === "Pixel 8" ? 412 : 360,
+            height = model === "Pixel 8" ? 915 : 780;
+          await wc.debugger.sendCommand("Emulation.setUserAgentOverride", {
+            userAgent:
+              "Mozilla/5.0 (Linux; Android 14; " +
+              model +
+              ") AppleWebKit/537.36 (KHTML, like Gecko) Chrome/" +
+              major +
+              ".0.0.0 Mobile Safari/537.36",
+            platform: "Linux armv8l",
+            acceptLanguage: languages,
+            userAgentMetadata: {
+              brands: [{ brand: "Chromium", version: major }],
+              fullVersionList: [{ brand: "Chromium", version }],
+              platform: "Android",
+              platformVersion: "14.0.0",
+              architecture: "arm",
+              model,
+              mobile: true,
+              bitness: "64",
+            },
+          });
+          await wc.debugger.sendCommand("Emulation.setDeviceMetricsOverride", {
+            width,
+            height,
+            mobile: true,
+            deviceScaleFactor: model === "Pixel 8" ? 2.625 : 3,
+            screenWidth: width,
+            screenHeight: height,
+            scale: Math.min(
+              1,
+              Math.max(0.3, (win.getContentSize()[1] - 155) / height),
+            ),
+          });
+          await wc.debugger.sendCommand("Emulation.setTouchEmulationEnabled", {
+            enabled: true,
+            maxTouchPoints: 5,
+          });
+        } else if (p.lang || prev?.lang)
+          await wc.debugger.sendCommand("Emulation.setUserAgentOverride", {
+            userAgent: "",
+            acceptLanguage: languages,
+          });
+        if (p.lang)
+          await wc.debugger.sendCommand("Emulation.setLocaleOverride", {
+            locale: p.lang,
+          });
+      }
+    }
+    function refreshRegion() {
+      if (following && !win.isDestroyed() && Date.now() - lastProbe >= 300000)
+        void checkExit();
+    }
     const add = async (url) => {
+      refreshRegion();
+      if (following && resolving) await resolving;
+      if (win.isDestroyed()) return;
       const view = new WebContentsView({
         webPreferences: {
+          webgl: !p.strict,
           session: sess,
           preload: path.join(__dirname, "inspect-bridge.cjs"),
           sandbox: true,
@@ -357,7 +582,7 @@ async function browse(p, root, node, proxy) {
       const wc = view.webContents,
         t = { view, wc, id: wc.id, title: "新标签页", url: "" };
       bindInspection(wc, checkExit);
-      if (proxy || p.privacy)
+      if (proxy || p.privacy || p.strict || (diagnostic && p.proxy))
         wc.setWebRTCIPHandlingPolicy("disable_non_proxied_udp");
       win.contentView.addChildView(view);
       tabs.push(t);
@@ -455,84 +680,10 @@ async function browse(p, root, node, proxy) {
       wc.on("before-input-event", shortcut);
       try {
         await wc.loadFile("start.html");
-        if (p.zone || p.lang || p.theme || p.gps || p.device) {
-          wc.debugger.attach("1.3");
-          if (p.theme)
-            await wc.debugger.sendCommand("Emulation.setEmulatedMedia", {
-              features: [{ name: "prefers-color-scheme", value: p.theme }],
-            });
-          if (p.zone)
-            await wc.debugger.sendCommand("Emulation.setTimezoneOverride", {
-              timezoneId: p.zone,
-            });
-          if (p.gps) {
-            await wc.debugger.sendCommand("Emulation.setGeolocationOverride", {
-              latitude: p.gps.lat,
-              longitude: p.gps.lon,
-              accuracy: 30,
-            });
-            geoTabs.add(wc);
-            wc.debugger.once("detach", () => {
-              geoTabs.delete(wc);
-              shared.delete(wc);
-              if (!wc.isDestroyed()) wc.close();
-            });
-          }
-          if (p.device) {
-            const model = p.device === "Pixel 8" ? "Pixel 8" : "SM-S911B";
-            const version = process.versions.chrome;
-            const major = version.split(".")[0];
-            const width = model === "Pixel 8" ? 412 : 360,
-              height = model === "Pixel 8" ? 915 : 780;
-            await wc.debugger.sendCommand("Emulation.setUserAgentOverride", {
-              userAgent:
-                "Mozilla/5.0 (Linux; Android 14; " +
-                model +
-                ") AppleWebKit/537.36 (KHTML, like Gecko) Chrome/" +
-                major +
-                ".0.0.0 Mobile Safari/537.36",
-              platform: "Linux armv8l",
-              acceptLanguage: p.lang || undefined,
-              userAgentMetadata: {
-                brands: [{ brand: "Chromium", version: major }],
-                fullVersionList: [{ brand: "Chromium", version }],
-                platform: "Android",
-                platformVersion: "14.0.0",
-                architecture: "arm",
-                model,
-                mobile: true,
-                bitness: "64",
-              },
-            });
-            await wc.debugger.sendCommand(
-              "Emulation.setDeviceMetricsOverride",
-              {
-                width,
-                height,
-                mobile: true,
-                deviceScaleFactor: model === "Pixel 8" ? 2.625 : 3,
-                screenWidth: width,
-                screenHeight: height,
-                scale: Math.min(
-                  1,
-                  Math.max(0.3, (win.getContentSize()[1] - 155) / height),
-                ),
-              },
-            );
-            await wc.debugger.sendCommand(
-              "Emulation.setTouchEmulationEnabled",
-              { enabled: true, maxTouchPoints: 5 },
-            );
-          } else if (p.lang)
-            await wc.debugger.sendCommand("Emulation.setUserAgentOverride", {
-              userAgent: "",
-              acceptLanguage: p.lang + "," + p.lang.split("-")[0],
-            });
-          if (p.lang)
-            await wc.debugger.sendCommand("Emulation.setLocaleOverride", {
-              locale: p.lang,
-            });
-        }
+        if (following && resolving) await resolving;
+        if (wc.isDestroyed()) return;
+        t.config = configure(wc);
+        await t.config;
         if (url === "about:blank" && !wc.isDestroyed())
           await wc.loadFile("start.html", { hash: "check" });
         else if (!wc.isDestroyed() && url) navigate(t, url);
@@ -807,6 +958,13 @@ async function browse(p, root, node, proxy) {
     await win.loadFile("browser.html");
     tools.notify();
     await add(p.home);
+    if (following && !win.isDestroyed()) {
+      const timer = setInterval(() => {
+        if (!win.isDestroyed() && win.isFocused()) refreshRegion();
+      }, 30000);
+      win.on("focus", refreshRegion);
+      win.once("closed", () => clearInterval(timer));
+    }
   } catch (e) {
     win?.destroy();
 

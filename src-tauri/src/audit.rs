@@ -246,7 +246,7 @@ impl Lists {
         local
     }
 }
-async fn get(c: &Client, name: &str, url: &str) -> V {
+pub(crate) async fn get(c: &Client, name: &str, url: &str) -> V {
     let start = Instant::now();
     let result = download(c, url, 150000).await;
     let mut status = "响应无效".to_string();

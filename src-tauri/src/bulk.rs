@@ -123,3 +123,46 @@ pub fn edit(w: &mut Workspace, payload: &V) -> Res<()> {
     w.db.feeds = feeds;
     Ok(())
 }
+
+pub fn follow_exit(w: &mut Workspace, payload: &V) -> Res<()> {
+    let ids = payload["ids"]
+        .as_array()
+        .filter(|ids| !ids.is_empty())
+        .ok_or("请先选择未启动的环境")?;
+    let fields = ["gps", "zone", "lang"];
+    let patch = payload["patch"]
+        .as_object()
+        .filter(|v| !v.is_empty())
+        .ok_or("请选择跟随项目")?;
+    if !patch
+        .iter()
+        .all(|(key, v)| fields.contains(&key.as_str()) && v.is_boolean())
+    {
+        return Err("跟随设置无效".into());
+    }
+    if !helper(&w.res).is_file() {
+        return Err("跟随出口 IP 需要内嵌引擎，请重新解压正式版".into());
+    }
+    let mut profiles = w.db.profiles.clone();
+    for id in ids {
+        let key = id.as_str().ok_or("环境编号无效")?;
+        if locked(w, key) {
+            return Err("所选环境已启动，请关闭后重试".into());
+        }
+        let p = profiles
+            .iter_mut()
+            .find(|p| p["id"] == *id)
+            .ok_or("环境已删除")?;
+        if p["engine"] != "embedded" {
+            if payload["convert"] != true || !patch.values().any(|v| v == true) {
+                return Err("请先切换至内嵌 Chromium".into());
+            }
+            p["engine"] = json!("embedded");
+        }
+        for (field, flag) in patch {
+            p["follow"][field] = flag.clone();
+        }
+    }
+    w.db.profiles = profiles;
+    Ok(())
+}

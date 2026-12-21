@@ -2159,10 +2159,9 @@ form.markEditor {
 .taskLine {
   display: grid;
   align-items: center;
-  grid-template-columns: 20px minmax(100px, 1fr) minmax(150px, 1.55fr) minmax(
-      90px,
-      1fr
-    ) 112px;
+  grid-template-columns:
+    20px minmax(100px, 1fr) minmax(150px, 1.55fr) minmax(90px, 1fr)
+    112px;
   gap: 14px;
   padding: 15px 12px;
   border-bottom: 1px solid var(--line);
@@ -2258,4 +2257,529 @@ form.markEditor {
 }
 .taskPage [role="alert"] {
   color: #d34c42;
+}
+
+/* Regional preferences */
+.followCard,
+.engineNotice {
+  padding: 12px 14px;
+  border-radius: 12px;
+  margin-top: 18px;
+  background: var(--soft);
+  border: 1px solid var(--line);
+}
+.followCard .row {
+  color: var(--brand);
+  font-size: 13px;
+}
+.followCard button,
+.followActions button {
+  padding: 5px 9px;
+  color: var(--brand);
+  background: var(--active);
+  font-size: 12px;
+}
+.followCard button {
+  margin-left: auto;
+}
+.followDialog .followField {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 1fr 2fr;
+  margin: 9px 0;
+}
+.followField select {
+  margin: 0;
+}
+.followActions {
+  margin: 18px 0 12px;
+}
+.engineNotice label {
+  display: flex;
+  gap: 8px;
+  margin: 0;
+  align-items: center;
+  color: var(--inkText);
+}
+.engineNotice input[type="checkbox"] {
+  margin: 0;
+  width: 16px;
+  height: 16px;
+  accent-color: var(--brand);
+}
+.followTargets {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+  max-height: 85px;
+  overflow: auto;
+  margin: 9px 0;
+}
+.followTargets span {
+  color: var(--muted);
+  padding: 4px 7px;
+  font-size: 12px;
+  background: var(--soft);
+  border-radius: 5px;
+  overflow-wrap: anywhere;
+}
+.telemetry.matching {
+  gap: 10px;
+}
+.telemetry.matching button:first-child {
+  min-width: 103px;
+  max-width: 185px;
+}
+.telemetry.matching .matchStatus {
+  color: #5145be;
+  min-width: 100px;
+}
+.telemetry.matching .matchStatus.partial {
+  color: #97520c;
+}
+@media (max-width: 1000px) {
+  .telemetry.matching .modelLabel {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  .telemetry.matching {
+    gap: 4px;
+    font-size: 10px;
+  }
+  .telemetry.matching .windowUsage {
+    gap: 5px;
+  }
+}
+.shell .bulk {
+  flex-wrap: wrap;
+  height: auto;
+  min-height: 40px;
+}
+
+/* Fingerprint diagnostics */
+.fp {
+  --ok: light-dark(#08795e, #56d7b1);
+  --attention: light-dark(#9c5907, #f3b965);
+  --danger: light-dark(#bc4134, #ff9083);
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.fp :is(button, summary, input):focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+.fp svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.fp button {
+  font-size: 12px;
+  white-space: nowrap;
+}
+.fp label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 12px;
+  cursor: pointer;
+}
+.fp input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--brand);
+  margin: 0;
+  cursor: pointer;
+  flex: none;
+}
+.fp h1 {
+  margin: 0;
+  letter-spacing: -0.5px;
+}
+.fpHead label {
+  margin-left: auto;
+  margin-right: 6px;
+}
+.fp .fpIntro {
+  font-size: 13px;
+  margin: 2px 0 17px;
+  line-height: 1.6;
+}
+.fpNote,
+.fpSettings,
+.fpProgress,
+.fpClear {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.fpNote {
+  background: var(--soft);
+  padding: 9px 12px;
+  border-radius: 9px;
+  margin: 0 0 12px;
+  overflow-wrap: anywhere;
+}
+.fpProgress {
+  margin: 0 0 13px;
+  color: var(--brand);
+}
+.fpProgress progress {
+  flex: 1;
+  accent-color: var(--brand);
+  height: 8px;
+}
+.fpPanels {
+  display: grid;
+  grid-template-columns: clamp(205px, 28%, 320px) minmax(0, 1fr);
+  align-items: start;
+  gap: 24px;
+}
+.fpList {
+  position: sticky;
+  top: 62px;
+  background: var(--soft);
+  border-radius: 14px;
+  padding: 10px 8px;
+  min-width: 0;
+}
+.fpSearch {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  color: var(--muted);
+  padding: 0 10px;
+}
+.fpSearch input {
+  background: transparent;
+  border: 0;
+  padding: 8px 0;
+  font-size: 12px;
+  color: var(--inkText);
+}
+.fpSearch input:focus {
+  box-shadow: none;
+  outline: 0;
+}
+.fpSearch:focus-within {
+  border-color: var(--brand);
+}
+.fpAll,
+.fpRow,
+.fpTitle,
+.fpExplain {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.fpAll {
+  justify-content: space-between;
+  height: 38px;
+  padding: 0 8px;
+}
+.fpAll button,
+.fpExplain button,
+.fpSettings button {
+  color: var(--brand);
+  padding: 4px 6px;
+}
+.fpRows {
+  max-height: calc(100vh - 303px);
+  overflow: auto;
+  min-height: 70px;
+}
+.fpRows p {
+  margin: 8px;
+  font-size: 12px;
+}
+.fpRow {
+  border-radius: 9px;
+  padding: 0 8px;
+  gap: 5px;
+  margin-bottom: 2px;
+}
+.fpRow.active {
+  background: var(--paper);
+  box-shadow: 0 1px 4px #1e153811;
+}
+.fpRow.active b {
+  color: var(--brand);
+}
+.fpRow button {
+  flex: 1;
+  justify-content: space-between;
+  padding: 9px 2px 9px 4px;
+  text-align: left;
+  gap: 4px;
+}
+.fpRow button span,
+.fpTitle > div {
+  min-width: 0;
+}
+.fpRow b,
+.fpRow small,
+.fpTitle b,
+.fpTitle small {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.fpRow b {
+  font-size: 13px;
+  font-weight: 550;
+}
+.fpRow small {
+  font-size: 11px;
+  margin-top: 2px;
+}
+.fpRow strong {
+  font-weight: 550;
+  color: var(--muted);
+  font-size: 11px;
+}
+.fp .good {
+  color: var(--ok);
+}
+.fp .fair {
+  color: var(--attention);
+}
+.fp .warn {
+  color: var(--danger);
+}
+.fpReport {
+  min-width: 0;
+}
+.fpTitle {
+  justify-content: space-between;
+  margin: 3px 0 6px;
+}
+.fpTitle b {
+  font-size: 17px;
+  margin-bottom: 2px;
+}
+.fpTitle button {
+  border: 1px solid var(--line);
+  color: var(--brand);
+  flex: none;
+}
+.fpSettings {
+  margin: 4px 0 10px;
+}
+.fpSettings button {
+  margin-left: auto;
+}
+.fpEmpty {
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  padding: 60px 16px 50px;
+  text-align: center;
+  border-top: 1px solid var(--line);
+  margin-top: 14px;
+}
+.fpEmpty svg {
+  width: 66px;
+  height: 66px;
+  stroke-width: 1.3;
+  color: var(--brand);
+  margin-bottom: 18px;
+}
+.fpEmpty b {
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+.fpEmpty p {
+  max-width: 320px;
+  margin-top: 8px;
+  line-height: 1.75;
+}
+.fpOverview {
+  display: flex;
+  align-items: center;
+  gap: clamp(18px, 3vw, 40px);
+  padding: 16px 0;
+  border-block: 1px solid var(--line);
+  margin: 13px 0;
+}
+.fpDial {
+  width: 118px;
+  aspect-ratio: 1;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+}
+.fpDial strong {
+  font-size: 35px;
+  letter-spacing: -1px;
+  line-height: 1.15;
+}
+.fpDial svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+  stroke-width: 6;
+  stroke: var(--line);
+  fill: none;
+}
+.fpDial circle + circle {
+  stroke: currentColor;
+  stroke-linecap: round;
+}
+.fpMeters {
+  flex: 1;
+  display: grid;
+  gap: 10px;
+  font-size: 12px;
+}
+.fpMeters > div {
+  display: grid;
+  grid-template-columns: 66px 1fr 48px;
+  align-items: center;
+  gap: 8px;
+}
+.fpMeters > div span:last-child {
+  text-align: right;
+  color: var(--muted);
+}
+.fpMeters meter {
+  width: 100%;
+  min-width: 0;
+  height: 7px;
+  appearance: none;
+  background: var(--line);
+  border: 0;
+  border-radius: 9px;
+  overflow: hidden;
+}
+.fpMeters meter::-webkit-meter-bar {
+  border: none;
+  background: var(--line);
+}
+.fpMeters meter::-webkit-meter-optimum-value {
+  background: var(--brand);
+  border-radius: 5px;
+}
+.fpExplain {
+  align-items: flex-start;
+  justify-content: space-between;
+  font-size: 12px;
+}
+.fpExplain summary {
+  cursor: pointer;
+  color: var(--muted);
+  padding: 4px 0;
+}
+.fpExplain details {
+  min-width: 0;
+}
+.fpExplain button {
+  flex: none;
+}
+.fpExplain p,
+.fpFine {
+  font-size: 12px;
+  line-height: 1.7;
+  margin: 7px 0;
+}
+.fpGroup h3 {
+  font-size: 13px;
+  font-weight: 600;
+  margin: 16px 0 3px;
+}
+.fpReading {
+  display: grid;
+  grid-template-columns: 106px 1fr 39px;
+  align-items: center;
+  font-size: 12px;
+  gap: 8px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line);
+}
+.fpReading span:first-child {
+  color: var(--muted);
+}
+.fpReading span:nth-child(2) {
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.fpReading > :last-child {
+  justify-self: end;
+}
+.fp .fpFine {
+  margin-top: 18px;
+}
+@container (max-width:785px) {
+  .fpPanels {
+    gap: 14px;
+    grid-template-columns: 185px minmax(0, 1fr);
+  }
+  .fpDial {
+    width: 96px;
+  }
+  .fpDial strong {
+    font-size: 30px;
+  }
+  .fpOverview {
+    gap: 12px;
+  }
+  .fpReading {
+    grid-template-columns: 85px 1fr 31px;
+  }
+}
+.fpCompare {
+  margin: 0 0 14px;
+  padding: 0 4px;
+  font-size: 12px;
+}
+.fpCompare summary {
+  cursor: pointer;
+  color: var(--brand);
+  line-height: 24px;
+}
+.fpCompare > div {
+  overflow: auto;
+  max-height: 220px;
+  margin-top: 7px;
+}
+.fpCompare table {
+  width: 100%;
+  border-spacing: 0;
+  table-layout: fixed;
+  text-align: right;
+}
+.fpCompare th,
+.fpCompare td {
+  padding: 7px 9px;
+  border-bottom: 1px solid var(--line);
+}
+.fpCompare th {
+  background: var(--soft);
+  font-weight: 500;
+  position: sticky;
+  top: 0;
+}
+.fpCompare :is(td, th):first-child {
+  width: 25%;
+  text-align: left;
+}
+.fpCompare td button {
+  display: block;
+  color: var(--brand);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 0;
 }

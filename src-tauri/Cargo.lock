@@ -537,12 +537,13 @@ dependencies = [
 
 [[package]]
 name = "chromier"
-version = "0.6.0"
+version = "1.0.0"
 dependencies = [
  "base64 0.22.1",
  "cc",
  "chrono",
  "flate2",
+ "httparse",
  "libc",
  "maxminddb",
  "objc2-app-kit",
@@ -557,6 +558,7 @@ dependencies = [
  "tauri",
  "tauri-build",
  "tauri-plugin-single-instance",
+ "tempfile",
  "tokio",
  "url",
  "uuid",

@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Chromier 本地隐私检测</title>
+  <body>
+    <script>
+      // Only use test markers on this short-lived loopback origin. Never transmit
+      // storage contents, raw ICE candidates, canvas pixels or audio samples.
+      const key = "local-check";
+      const wait = (ms, value) =>
+        new Promise((r) => setTimeout(() => r(value), ms));
+      async function test(job) {
+        try {
+          return await Promise.race([job(), wait(2300, null)]);
+        } catch {
+          return null;
+        }
+      }
+      async function database() {
+        const req = indexedDB.open(key, 1);
+        const db = await new Promise((ok, fail) => {
+          req.onupgradeneeded = () => req.result.createObjectStore("test");
+          req.onsuccess = () => ok(req.result);
+          req.onerror = fail;
+        });
+        const tx = db.transaction("test", "readwrite");
+        const store = tx.objectStore("test");
+        const before = store.get(key);
+        store.put(true, key);
+        const after = store.get(key);
+        await new Promise((ok, fail) => {
+          tx.oncomplete = ok;
+          tx.onabort = fail;
+        });
+        db.close();
+        return after.result === true ? before.result === undefined : null;
+      }
+      async function storage() {
+        return Promise.all([
+          test(async () => {
+            const seen = document.cookie.includes(key + "=1");
+            document.cookie = key + "=1; Max-Age=90; Path=/; SameSite=Strict";
+            return document.cookie.includes(key + "=1") ? !seen : null;
+          }),
+          test(async () => {
+            const seen = localStorage.getItem(key);
+            localStorage.setItem(key, "1");
+            return localStorage.getItem(key) === "1" ? seen === null : null;
+          }),
+          test(database),
+          test(async () => {
+            const cache = await caches.open(key);
+            const seen = await cache.match("/marker");
+            await cache.put("/marker", new Response("ok"));
+            return (await cache.match("/marker")) ? !seen : null;
+          }),
+        ]);
+      }
+      async function workerInfo() {
+        const url = URL.createObjectURL(
+          new Blob(
+            [
+              "postMessage({lang:navigator.language,zone:Intl.DateTimeFormat().resolvedOptions().timeZone,platform:navigator.platform})",
+            ],
+            { type: "text/javascript" },
+          ),
+        );
+        const w = new Worker(url);
+        try {
+          return await Promise.race([
+            new Promise((ok, fail) => {
+              w.onmessage = (e) => ok(e.data);
+              w.onerror = fail;
+            }),
+            wait(1700, null),
+          ]);
+        } finally {
+          w.terminate();
+          URL.revokeObjectURL(url);
+        }
+      }
+      async function localIce() {
+        if (!window.RTCPeerConnection) return "disabled";
+        const pc = new RTCPeerConnection({ iceServers: [] });
+        try {
+          let raw = false,
+            masked = false;
+          const done = new Promise((ok) => {
+            pc.onicecandidate = ({ candidate: c }) => {
+              if (!c) return ok(true);
+              if (c.type !== "host" || !c.address) return;
+              if (c.address.endsWith(".local")) masked = true;
+              else if (/^[0-9a-f:.]+$/i.test(c.address)) raw = true;
+            };
+          });
+          pc.createDataChannel("local");
+          await pc.setLocalDescription(await pc.createOffer());
+          const complete = await Promise.race([done, wait(1500, false)]);
+          return raw ? "address" : masked ? "masked" : complete ? "none" : null;
+        } finally {
+          pc.close();
+        }
+      }
+      (async () => {
+        const [stores, worker, rtc, ch] = await Promise.all([
+          storage(),
+          test(workerInfo),
+          test(localIce),
+          test(() => navigator.userAgentData.getHighEntropyValues(["model"])),
+        ]);
+        const canvas = () => document.createElement("canvas");
+        const gl =
+          canvas().getContext("webgl2") || canvas().getContext("webgl");
+        const ext = gl?.getExtension("WEBGL_debug_renderer_info");
+        const gpu = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : null;
+        const ctx = canvas().getContext("2d");
+        const data = {
+          storage: stores,
+          worker,
+          rtc,
+          ua: navigator.userAgent,
+          platform: navigator.platform,
+          model: ch?.model,
+          os: ch?.platform,
+          mobile: ch?.mobile,
+          lang: navigator.language,
+          langs: navigator.languages,
+          zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+          locale: Intl.NumberFormat().resolvedOptions().locale,
+          theme: matchMedia("(prefers-color-scheme:dark)").matches
+            ? "dark"
+            : "light",
+          screen: [screen.width, screen.height, devicePixelRatio],
+          touch: navigator.maxTouchPoints,
+          cpu: navigator.hardwareConcurrency,
+          ram: navigator.deviceMemory,
+          gl: !!gl,
+          gpu,
+          canvas: await test(async () => {
+            if (!ctx) return null;
+            try {
+              return !!ctx.getImageData(0, 0, 1, 1);
+            } catch (e) {
+              return e.name === "SecurityError" ? false : null;
+            }
+          }),
+          audio: !!window.OfflineAudioContext,
+          fonts: !!window.queryLocalFonts,
+        };
+        await fetch(location.pathname, {
+          method: "POST",
+          body: JSON.stringify(data),
+        });
+      })();
+    </script>
+  </body>
+</html>

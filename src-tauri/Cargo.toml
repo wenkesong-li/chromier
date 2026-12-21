@@ -1,6 +1,6 @@
 [package]
 name = "chromier"
-version = "0.6.0"
+version = "1.0.0"
 edition = "2021"
 
 [build-dependencies]
@@ -8,6 +8,8 @@ cc = "1"
 tauri-build = "2"
 
 [dependencies]
+tempfile = "3"
+httparse = "1"
 tauri = "2"
 tauri-plugin-single-instance = "2"
 rfd = "0.16"

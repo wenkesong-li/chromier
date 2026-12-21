@@ -63,6 +63,12 @@ pub fn profile(input: &V, import: bool) -> Res<V> {
         }
     }
     if !import && p["engine"] == "embedded" {
+        p["strict"] = json!(input["strict"] == true);
+        for field in ["gps", "zone", "lang"] {
+            if input["follow"][field] == true {
+                p["follow"][field] = json!(true);
+            }
+        }
         if let Some(g) = input["gps"].as_object() {
             let lat = g
                 .get("lat")
@@ -139,7 +145,7 @@ impl Db {
                     .stdout(Stdio::piped())
                     .stderr(Stdio::null())
                     .spawn()
-                    .map_err(|_| "旧版订阅迁移需要使用完整版启动一次")?;
+                    .map_err(|_| "旧版订阅迁移需要使用正式版启动一次")?;
                 child.stdin.take().unwrap().write_all(s.as_bytes())?;
                 let out = child.wait_with_output()?;
                 if !out.status.success() {

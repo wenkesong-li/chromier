@@ -53,11 +53,10 @@ jobs:
           set -euo pipefail
           cd bundles
           mapfile -t files < <(find . -type f -name '*windows-x64.zip' | sort)
-          [[ ${#files[@]} == 2 ]]
+          [[ ${#files[@]} == 1 ]]
           name=$(basename "${files[0]}")
-          [[ "$name" =~ ^Chromier-([0-9]+\.[0-9]+\.[0-9]+)-lite-windows-x64.zip$ ]]
+          [[ "$name" =~ ^Chromier-([0-9]+\.[0-9]+\.[0-9]+)-windows-x64\.zip$ ]]
           tag="v${BASH_REMATCH[1]}"
-          [[ $(basename "${files[1]}") == "Chromier-${tag#v}-windows-x64.zip" ]]
           for file in "${files[@]}"; do
             unzip -tq "$file"
             sha256sum "$file"

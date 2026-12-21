@@ -22,7 +22,7 @@ async function registration(sess, ip, signal) {
   );
   return codes.size === 1 ? [...codes][0] : null;
 }
-async function lookup(sess, signal = new AbortController().signal) {
+async function probeExit(sess, signal) {
   const issues = new Map(),
     durations = [];
   async function get([source, url]) {
@@ -72,6 +72,9 @@ async function lookup(sess, signal = new AbortController().signal) {
           2,
       )
     : null;
+  return { result, latency };
+}
+async function scoreExit(sess, signal, { result, latency }) {
   if (!result.base) return { ...result, latency };
   const { base, records } = result;
   const [intel, reg] = await Promise.all([
@@ -96,4 +99,7 @@ function bindInspection(wc, check) {
     return check();
   });
 }
-module.exports = { bindInspection, lookup };
+async function lookup(sess, signal = new AbortController().signal) {
+  return scoreExit(sess, signal, await probeExit(sess, signal));
+}
+module.exports = { bindInspection, probeExit, scoreExit, lookup };

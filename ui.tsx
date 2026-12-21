@@ -1,8 +1,10 @@
+import { Fingerprints } from "./Fingerprints";
 import { Tasks } from "./Tasks";
 import React, { useEffect, useState, useRef } from "react";
 import { ProxyPicker, proxyCatalog } from "./ProxyPicker";
 import { createRoot } from "react-dom/client";
 import {
+  Fingerprint,
   ListChecks,
   Download,
   MemoryStick,
@@ -260,6 +262,113 @@ function RouteInfo({ node, profile, status, disabled, test, details }: any) {
     </div>
   );
 }
+const followFields = [
+  ["gps", "GPS 定位"],
+  ["zone", "时区"],
+  ["lang", "网页语言"],
+];
+const followAll = { gps: true, zone: true, lang: true };
+const followHint =
+  "启动时和前台使用期间约每 5 分钟通过当前网络查询出口 IP，直连时使用本机出口。GPS 为城市级估算，语言按地区推断。";
+function FollowDialog({ items, skipped, close, save, busy }: any) {
+  const [patch, update] = useState<Record<string, boolean>>(followAll);
+  const [convert, allow] = useState(false);
+  const native = items.filter((p) => p.engine === "chrome").length;
+  const canConvert = Object.values(patch).some(Boolean);
+  const include = convert && canConvert;
+  const targets = items.filter((p) => p.engine === "embedded" || include);
+  return (
+    <div className="shade">
+      <form
+        className="followDialog"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!targets.length || busy || !Object.keys(patch).length) return;
+          save({ ids: targets.map((p) => p.id), patch, convert: include });
+        }}
+      >
+        <div className="row top">
+          <h2>批量跟随出口 IP</h2>
+          <Btn title="关闭" icon={X} onClick={close} />
+        </div>
+        <p>{followHint}</p>
+        <div className="row followActions">
+          <button type="button" onClick={() => update(followAll)}>
+            <Globe2 />
+            全部跟随
+          </button>
+          <button
+            type="button"
+            onClick={() => update({ gps: false, zone: false, lang: false })}
+          >
+            全部恢复
+          </button>
+        </div>
+        {followFields.map(([key, name]) => (
+          <label className="followField" key={key}>
+            {name}
+            <select
+              value={patch[key] === undefined ? "" : String(patch[key])}
+              onChange={(e) => {
+                const next = { ...patch };
+                if (e.target.value === "") delete next[key];
+                else next[key] = e.target.value === "true";
+                update(next);
+              }}
+            >
+              <option value="">保持不变</option>
+              <option value="true">跟随出口 IP</option>
+              <option value="false">恢复原设置</option>
+            </select>
+          </label>
+        ))}
+        {native > 0 && (
+          <div className="engineNotice">
+            <label>
+              <input
+                type="checkbox"
+                disabled={!canConvert}
+                checked={include}
+                onChange={(e) => allow(e.target.checked)}
+              />
+              将 {native} 个本机 Chrome 环境切换到内嵌 Chromium
+            </label>
+            <small>
+              不勾选会跳过这些环境。切换后使用内嵌浏览数据，原 Chrome
+              数据保留，不会迁移登录状态。
+            </small>
+          </div>
+        )}
+        <small>
+          将修改 {targets.length} 个环境，跳过{" "}
+          {skipped + items.length - targets.length}{" "}
+          个。已运行或正在启动的环境不会修改。
+        </small>
+        {targets.length > 0 && (
+          <div className="followTargets">
+            {targets.map((p) => (
+              <span key={p.id}>
+                {p.name}
+                {!p.proxy ? " · 直连" : ""}
+              </span>
+            ))}
+          </div>
+        )}
+        <div className="row end">
+          <button type="button" onClick={close}>
+            取消
+          </button>
+          <button
+            className="primary"
+            disabled={busy || !targets.length || !Object.keys(patch).length}
+          >
+            应用到 {targets.length} 个环境
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
 function ProxyDialog({
   items,
   feeds,
@@ -418,6 +527,7 @@ function ProxyDialog({
   );
 }
 function App() {
+  const [following, editFollow] = useState<any>(null);
   const [editor, editProxies] = useState<any>(null);
   const [multi, setMulti] = useState(false);
   const [hideBatch, dismiss] = useState(false);
@@ -429,6 +539,7 @@ function App() {
   const [narrow, narrowSet] = useState(
     localStorage.getItem("space-nav") === "closed",
   );
+  const [fpSelection, chooseFp] = useState<string[]>([]);
   const [jobCount, setJobCount] = useState(0);
   const [windowStats, statsSet] = useState<any>({});
   useEffect(() => {
@@ -598,6 +709,7 @@ function App() {
         }
         setMulti(false);
         editProxies(null);
+        editFollow(null);
         setAction(null);
         mark([]);
         selectNode("");
@@ -733,6 +845,20 @@ function App() {
     );
 
   const change = (k, v) => E({ ...edit, [k]: v });
+  const setRegional = (key, value) => {
+    const follow = { ...edit.follow, [key]: value === "auto" };
+    const next = { ...edit, follow };
+    if (value !== "auto")
+      next[key] =
+        key === "gps"
+          ? value === "custom"
+            ? edit.gps || { lat: "", lon: "" }
+            : null
+          : value;
+    E(next);
+  };
+  const allFollow = followFields.every(([k]) => edit?.follow?.[k]);
+
   const menu = (k, name, Icon, count) => (
     <button
       title={name}
@@ -760,7 +886,13 @@ function App() {
   const submit = async (local) => {
     if (edit?.zone) new Intl.DateTimeFormat("zh-CN", { timeZone: edit.zone });
     let payload = edit;
-    if (edit?.engine === "embedded" && edit.gps) {
+    if (
+      edit?.follow?.gps &&
+      edit.gps &&
+      (edit.gps.lat === "" || edit.gps.lon === "")
+    )
+      payload = { ...edit, gps: null };
+    if (edit?.engine === "embedded" && payload.gps) {
       if (
         ["lat", "lon"].some(
           (k) =>
@@ -787,6 +919,7 @@ function App() {
         {menu("profiles", "浏览器环境", Layers, profiles.length)}
         {menu("feeds", "代理与订阅", Network, nodes.length)}
         {menu("tasks", "任务", ListChecks, jobCount)}
+        {menu("privacy", "指纹检测中心", Fingerprint, null)}
         <div className="groups">
           {groups.length > 0 && <label>分组</label>}
           {groups.map((g) => (
@@ -846,7 +979,7 @@ function App() {
             本地工作区
           </div>
           <small>
-            {data.engineAvailable ? "完整版" : "轻量版"}　·　v{data.version}
+            {data.engineAvailable ? "正式版" : "引擎缺失"}　·　v{data.version}
           </small>
         </footer>
       </aside>
@@ -864,6 +997,11 @@ function App() {
                   icon={Search}
                   title={keyHint("搜索空间 ⌘K")}
                   onClick={searchSpaces}
+                />
+                <Btn
+                  icon={Fingerprint}
+                  title="指纹检测中心"
+                  onClick={() => navigate("privacy")}
                 />
                 {narrow && (
                   <Btn
@@ -901,7 +1039,9 @@ function App() {
                       : "")
                 : page === "tasks"
                   ? "任务"
-                  : "代理与订阅"}
+                  : page === "privacy"
+                    ? "隐私与隔离"
+                    : "代理与订阅"}
             </span>
             <Usage />
           </div>
@@ -971,6 +1111,14 @@ function App() {
           </div>
         </header>
         <section>
+          <Fingerprints
+            visible={page === "privacy"}
+            profiles={profiles}
+            active={[...active, ...data.opening]}
+            call={call}
+            selection={fpSelection}
+            edit={(p) => E({ ...p })}
+          />
           <Tasks
             visible={page === "tasks"}
             profiles={profiles}
@@ -995,7 +1143,7 @@ function App() {
               </button>
             </div>
           )}
-          {page !== "tasks" && showTools && (
+          {page !== "privacy" && page !== "tasks" && showTools && (
             <div className="filters">
               {page === "profiles" && (
                 <div className="seg">
@@ -1083,7 +1231,8 @@ function App() {
               )}
             </div>
           )}
-          {page === "tasks" ? null : page === "profiles" ? (
+          {page === "tasks" || page === "privacy" ? null : page ===
+            "profiles" ? (
             <>
               {task && (scanning || !hideBatch) && (
                 <div className="scanStrip" role="status">
@@ -1138,7 +1287,7 @@ function App() {
                     {checked.length ? "已选 " + checked.length : "全选"}
                   </button>
                   {multi && !checked.length && (
-                    <small>勾选空间后，可批量测试或设置代理</small>
+                    <small>勾选后可批量测试、设置代理或跟随出口 IP</small>
                   )}
                   {!!checked.length && (
                     <>
@@ -1172,6 +1321,34 @@ function App() {
                       >
                         <Network />
                         批量设置代理 · {launchable.length}
+                      </button>
+                      <button
+                        onClick={() => {
+                          chooseFp(checked.map((p) => p.id));
+                          navigate("privacy");
+                        }}
+                      >
+                        <Fingerprint />
+                        指纹检测
+                      </button>
+                      <button
+                        title={
+                          data.engineAvailable
+                            ? "批量跟随出口 IP · GPS、时区和网页语言"
+                            : "需要内嵌 Chromium，请重新解压正式版"
+                        }
+                        disabled={
+                          !data.engineAvailable || busy || !launchable.length
+                        }
+                        onClick={() =>
+                          editFollow({
+                            items: launchable,
+                            skipped: checked.length - launchable.length,
+                          })
+                        }
+                      >
+                        <Globe2 />
+                        跟随出口 IP
                       </button>
                       <button
                         onClick={() => {
@@ -1219,7 +1396,12 @@ function App() {
                   } catch {}
                   const shot = live ? previews[p.id] : null;
                   const engine = p.engine === "chrome" ? "Chrome" : "Chromium";
+                  const autoFields = followFields
+                    .filter(([k]) => p.follow?.[k])
+                    .map(([, label]) => label);
                   const desc = [
+                    autoFields.length > 0 &&
+                      "跟随出口 IP（" + autoFields.join("、") + "）",
                     p.group,
                     p.note,
                     n?.name || (p.proxy ? "节点失效" : "直连"),
@@ -1332,6 +1514,7 @@ function App() {
                           {layout === "rows"
                             ? desc
                             : [
+                                autoFields.length ? "IP 跟随" : "",
                                 pending ? "启动中" : asleep ? "休眠" : p.group,
                                 n?.name || (p.proxy ? "节点失效" : ""),
                               ]
@@ -1694,6 +1877,22 @@ function App() {
           )}
         </section>
       </main>
+      {following && (
+        <FollowDialog
+          {...following}
+          busy={busy}
+          close={() => editFollow(null)}
+          save={(payload) =>
+            run(async () => {
+              await call("followExit", payload);
+              editFollow(null);
+              setMulti(false);
+              mark([]);
+              await load();
+            })
+          }
+        />
+      )}
       {editor && (
         <ProxyDialog
           {...editor}
@@ -1787,7 +1986,7 @@ function App() {
                       内嵌 Chromium ·{" "}
                       {data.engineAvailable
                         ? "使用 Chromier 工具栏"
-                        : "请使用完整版"}
+                        : "请重新解压正式版"}
                     </option>
                     <option value="chrome" disabled={!data.nativeAvailable}>
                       本机 Google Chrome · 独立窗口
@@ -1797,7 +1996,7 @@ function App() {
                 </label>
                 {edit.engine === "embedded" && !data.engineAvailable && (
                   <small>
-                    此环境保留了内嵌浏览器数据。请使用完整版打开，或切换到独立的
+                    此环境保留了内嵌浏览器数据。请重新解压正式版打开，或切换到独立的
                     Chrome 用户目录。
                   </small>
                 )}
@@ -1863,13 +2062,35 @@ function App() {
                 </label>
                 {edit.engine !== "chrome" && (
                   <>
+                    <div className="followCard">
+                      <div className="row">
+                        <Globe2 />
+                        <b>跟随出口 IP</b>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            change("follow", allFollow ? {} : followAll)
+                          }
+                        >
+                          {allFollow ? "恢复原设置" : "全部跟随"}
+                        </button>
+                      </div>
+                      <small>
+                        {Object.values(edit.follow || {}).some(Boolean)
+                          ? followHint
+                          : "可分别匹配定位、时区和网页语言，原设置会保留。"}
+                      </small>
+                    </div>
                     <div className="pair">
                       <label>
                         语言偏好
                         <select
-                          value={edit.lang || "zh-CN"}
-                          onChange={(e) => change("lang", e.target.value)}
+                          value={
+                            edit.follow?.lang ? "auto" : edit.lang || "zh-CN"
+                          }
+                          onChange={(e) => setRegional("lang", e.target.value)}
                         >
+                          <option value="auto">跟随出口 IP</option>
                           <option value="system">跟随系统</option>
                           {[
                             "zh-CN",
@@ -1893,9 +2114,10 @@ function App() {
                       <label>
                         时区
                         <select
-                          value={edit.zone}
-                          onChange={(e) => change("zone", e.target.value)}
+                          value={edit.follow?.zone ? "auto" : edit.zone}
+                          onChange={(e) => setRegional("zone", e.target.value)}
                         >
+                          <option value="auto">跟随出口 IP</option>
                           <option value="">跟随系统</option>
                           {zones.map((s) => (
                             <option key={s}>{s}</option>
@@ -1918,14 +2140,31 @@ function App() {
                       <label>
                         隐私偏好
                         <select
-                          value={edit.privacy ? "yes" : ""}
-                          onChange={(e) => change("privacy", !!e.target.value)}
+                          value={
+                            edit.strict ? "strict" : edit.privacy ? "yes" : ""
+                          }
+                          onChange={(e) =>
+                            E({
+                              ...edit,
+                              strict: e.target.value === "strict",
+                              privacy: !!e.target.value,
+                            })
+                          }
                         >
                           <option value="">默认</option>
                           <option value="yes">发送 DNT 并限制 WebRTC</option>
+                          <option value="strict">增强隐私</option>
                         </select>
                       </label>
                     </div>
+                    {edit.strict && (
+                      <small>
+                        增强隐私会发送 DNT、限制 WebRTC 和第三方 Cookie、关闭
+                        WebGL，并阻止 Canvas
+                        像素读取。部分网站登录、地图、图像导出和 3D
+                        内容可能受影响。
+                      </small>
+                    )}
                     <div className="pair">
                       <label>
                         设备模拟
@@ -1943,20 +2182,23 @@ function App() {
                       <label>
                         网页定位
                         <select
-                          value={edit.gps ? "custom" : ""}
-                          onChange={(e) =>
-                            change(
-                              "gps",
-                              e.target.value ? { lat: "", lon: "" } : null,
-                            )
+                          value={
+                            edit.follow?.gps ? "auto" : edit.gps ? "custom" : ""
                           }
+                          onChange={(e) => setRegional("gps", e.target.value)}
                         >
+                          <option value="auto">跟随出口 IP</option>
                           <option value="">禁止定位</option>
                           <option value="custom">自定义 GPS</option>
                         </select>
                       </label>
                     </div>
-                    {edit.gps && (
+                    {edit.follow?.gps && (
+                      <small>
+                        仅在网站请求且你确认后共享估算位置。定位失败或出口不一致时，自动定位关闭。
+                      </small>
+                    )}
+                    {!edit.follow?.gps && edit.gps && (
                       <>
                         <div className="pair">
                           {["lat", "lon"].map((k, i) => (
@@ -2435,17 +2677,41 @@ function Browser() {
         </div>
         {cmd("menu", EllipsisVertical, "更多操作")}
       </div>
-      <div className="telemetry">
+      <div className={"telemetry" + (s.follow ? " matching" : "")}>
         <button title="查看出口网络信息" onClick={() => act("ip")}>
           <Globe2 />
           <span>{a?.ip && !a?.mismatch && !a?.error ? a.ip : "IP 待检测"}</span>
         </button>
         <span title="此环境的网页定位设置">
           <MapPin />
-          {s.gps
-            ? "GPS " + s.gps.lat.toFixed(4) + ", " + s.gps.lon.toFixed(4)
-            : "GPS 已关闭"}
+          {s.follow?.gps && s.follow.resolving
+            ? "GPS 匹配中"
+            : s.gps
+              ? (s.follow?.gps ? "GPS ≈ " : "GPS ") +
+                s.gps.lat.toFixed(s.follow?.gps ? 2 : 4) +
+                ", " +
+                s.gps.lon.toFixed(s.follow?.gps ? 2 : 4)
+              : "GPS 已关闭"}
         </span>
+        {s.follow && (
+          <button
+            className={"matchStatus" + (s.follow.note ? " partial" : "")}
+            title={s.follow.note || "按出口 IP 匹配 · 点击重新检测"}
+            onClick={() => act("measure")}
+            disabled={s.checking}
+          >
+            <Globe2 />
+            <span>
+              {s.follow.resolving
+                ? "正在匹配出口…"
+                : s.follow.note ||
+                  [
+                    s.follow.zone || "系统时区",
+                    s.follow.lang || "系统语言",
+                  ].join(" · ")}
+            </span>
+          </button>
+        )}
         <span className="modelLabel">
           {s.device || "桌面"} · {s.tabs.length} 个标签
         </span>
