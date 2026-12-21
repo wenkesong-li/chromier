@@ -3057,3 +3057,18 @@ form.markEditor {
 .extShelf button {
   width: 100%;
 }
+.aboutChromier .updater {
+  background: var(--soft);
+  text-align: left;
+  padding: 10px 14px;
+  margin: -10px 0 12px;
+  border-radius: 12px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.updater button:not(.primary) { color: var(--brand); padding: 6px; }
+.updater button.primary { margin-top: 6px; }
+.updater label { margin: 8px 0; color: var(--inkText); }
+.updater input { width: 14px; height: 14px; accent-color: #564cd0; margin: 0; }
+.updater progress { width: 100%; accent-color: #564cd0; }
+.aboutChromier .licenseLine { margin: 12px auto; color: var(--muted); }

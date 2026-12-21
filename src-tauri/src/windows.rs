@@ -229,3 +229,23 @@ impl Control {
         Err("内嵌浏览器连接超时".into())
     }
 }
+
+// Only the ZIP carries portable.flag. Store the last location to respect manual shortcut removal.
+pub fn shortcuts(force: bool) -> Res<()> {
+    use std::os::windows::process::CommandExt;
+    let exe = std::env::current_exe()?;
+    let base = exe.parent().ok_or("缺少程序目录")?;
+    let flag = base.join("portable.flag");
+    if !flag.is_file() { return Err("此功能仅用于 Windows ZIP 版".into()); }
+    if !force && fs::read_to_string(&flag).ok().as_deref() == exe.to_str() { return Ok(()); }
+    let status = Command::new(powershell()?)
+        .creation_flags(0x08000000)
+        .args(["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", include_str!("shortcuts.ps1")])
+        .env("CHROMIER_EXE", &exe).status()?;
+    if !status.success() { return Err("快捷方式创建失败，请检查系统策略".into()); }
+    storage::write(&flag, exe.to_str().ok_or("安装路径无效")?.as_bytes())
+}
+pub fn powershell() -> Res<PathBuf> {
+    Ok(PathBuf::from(std::env::var_os("SystemRoot").ok_or("缺少系统路径")?)
+        .join(r"System32\WindowsPowerShell\v1.0\powershell.exe"))
+}

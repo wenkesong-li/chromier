@@ -1,5 +1,6 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 mod addons;
+mod update;
 mod audit;
 mod privacy;
 mod browser;
@@ -67,6 +68,7 @@ fn warn(app: &AppHandle, msg: &str) {
 fn start_browser(state: &Shared, app: &AppHandle, id: &str, target: Option<String>) -> Res<V> {
     let (p, root, res, node, restore) = {
         let mut w = state.lock().unwrap();
+        if w.quitting {return Err("应用正在退出".into())}
         if let Some(b) = w.active.get_mut(id) {
             if let Some(url)=target { b.navigate(&url)?; } else {b.show()?;}
             return Ok(json!(true));
@@ -247,7 +249,7 @@ fn manage(state: &Shared, app: &AppHandle, op: &str, a: V) -> Res<V> {
     let id = text(&a);
     match op {
         "projectLink" => {
-            if !matches!(id, "https://github.com/wenkesong-li" | "https://github.com/wenkesong-li/chromier") {
+            if !matches!(id, "https://github.com/wenkesong-li" | "https://github.com/wenkesong-li/chromier" | "https://github.com/wenkesong-li/chromier/blob/main/LICENSE") {
                 return Err("无效的项目链接".into());
             }
             #[cfg(target_os = "macos")]
@@ -261,6 +263,8 @@ fn manage(state: &Shared, app: &AppHandle, op: &str, a: V) -> Res<V> {
             }
             return Ok(json!(true));
         }
+        #[cfg(windows)]
+        "shortcuts" => { windows::shortcuts(true)?; return Ok(json!(true)); }
         "installAddon" => return addons::install(state),
         "addons" | "setAddon" | "removeAddon" => return addons::manage(&state.lock().unwrap(), op, &a),
         "fingerprint" => return privacy::inspect(state, &a),
@@ -373,6 +377,7 @@ fn manage(state: &Shared, app: &AppHandle, op: &str, a: V) -> Res<V> {
     match op {
         "state" => {
             let mut data = w.db.public();
+            data["packageType"] = json!(update::kind());
             data["active"] = json!(w.active.keys().collect::<Vec<_>>());
             data["opening"] = json!(w.opening);
             data["engineAvailable"] = json!(helper(&w.res).is_file());
@@ -513,6 +518,10 @@ async fn workspace(
     a: V,
 ) -> Result<V, String> {
     let state = state.inner().clone();
+    if op == "checkUpdate" || op == "installUpdate" {
+        let requested = (op == "installUpdate").then(|| text(&a).to_owned());
+        return update::fetch(&app, &state, requested).await.map_err(|e| e.to_string());
+    }
     tauri::async_runtime::spawn_blocking(move || {
         let result = manage(&state, &app, &op, a);
         if !matches!(
@@ -581,6 +590,12 @@ fn main() {
  .setup(|app|{
  let res=app.path().resource_dir()?;
  let root=std::env::args().find_map(|s|s.strip_prefix("--user-data-dir=").map(PathBuf::from)).filter(|p|p.is_absolute()).unwrap_or(app.path().data_dir()?.join("Chromier"));
+ if let Err(e)=update::backup(&root,env!("CARGO_PKG_VERSION")) {
+     rfd::MessageDialog::new().set_title("无法备份旧工作区").set_description(format!("{}。为保护原数据，本次未升级。",e)).show();
+     std::process::exit(1)
+ }
+ #[cfg(windows)]
+ if update::kind()=="windows-x64.zip" { std::thread::spawn(|| { let _ = windows::shortcuts(false); }); }
  let db=match Db::read(root,&res){Ok(db)=>db,Err(e)=>{rfd::MessageDialog::new().set_title("无法加载工作区").set_description(e.to_string()).show();std::process::exit(1)}};
  let state=Arc::new(Mutex::new(Workspace{db,res,active:HashMap::new(),opening:HashSet::new(),refreshing:HashSet::new(),lists:None,cancel:tokio::sync::watch::channel(false).0,quitting:false}));
  app.manage(state.clone());usage::monitor(state.clone(),app.handle().clone());monitor(state,app.handle().clone());Ok(())

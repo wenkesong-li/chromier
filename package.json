@@ -3,6 +3,7 @@
   "productName": "Chromier",
   "version": "1.2.0",
   "private": true,
+  "license": "SEE LICENSE IN LICENSE",
   "main": "main.cjs",
   "scripts": {
     "build": "node scripts/build.mjs",

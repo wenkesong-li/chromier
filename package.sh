@@ -10,6 +10,7 @@ resources="$app/Contents/Resources"
 mkdir -p "$app/Contents/MacOS" "$resources" "$dir"
 cargo build --manifest-path src-tauri/Cargo.toml --locked --release --features tauri/custom-protocol
 cp src-tauri/target/release/chromier "$app/Contents/MacOS/Chromier"
+cp LICENSE "$resources/LICENSE.txt"
 cp icon.icns "$resources/"
 ditto vendor "$resources/vendor"
 cat >"$app/Contents/Info.plist" <<PLIST

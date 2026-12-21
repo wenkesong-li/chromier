@@ -88,6 +88,7 @@ function startup(data) {
   }, 300);
   setInterval(() => refresh().catch(() => {}), 60000);
 }
+event.listen("updateProgress", (e) => emit("updateProgress", e.payload));
 event.listen("extensions", () => emit("extensions"));
 event.listen("about", () => emit("about"));
 event.listen("changed", () => emit("changed"));

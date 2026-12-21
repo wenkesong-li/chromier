@@ -1,3 +1,4 @@
+import { Update, useUpdater } from "./Update";
 import { Fingerprints } from "./Fingerprints";
 import { Addons } from "./Addons";
 import { Tasks } from "./Tasks";
@@ -656,6 +657,7 @@ function App() {
       B(false);
     }
   }
+  const updater = useUpdater(api, call);
   const about = useRef<HTMLDialogElement>(null);
   const [linkError, setLinkError] = useState("");
   function showAbout() {
@@ -1036,7 +1038,7 @@ function App() {
         <footer>
           <button className="aboutLink" onClick={showAbout}>
             <Info />
-            关于我们
+            {updater.latest ? "有新版本 · " + updater.latest : "关于我们"}
           </button>
           <div className="themeRow">
             {[
@@ -2006,9 +2008,16 @@ function App() {
           <img src="mark.png" width="72" height="72" alt="" />
           <h2 id="about-name">Chromier</h2>
           <p>正式版 v{data.version} · 作者 文可颂</p>
+          <Update u={updater} kind={data.packageType} />
+          <small className="licenseLine">
+            © 2026 文可颂 · 仅限个人非商业使用
+            <br />
+            未经书面授权禁止二次开发、商用及使用 AI 编译
+          </small>
           {[
             ["作者主页", "github.com/wenkesong-li"],
             ["软件仓库", "github.com/wenkesong-li/chromier"],
+            ["许可全文", "github.com/wenkesong-li/chromier/blob/main/LICENSE"],
           ].map(([label, addr]) => (
             <button
               className="projectLink"
