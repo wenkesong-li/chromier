@@ -8,6 +8,25 @@
 
 作者 [文可颂](https://github.com/wenkesong-li) · [作者的公开仓库](https://github.com/wenkesong-li?tab=repositories) · [Chromier 软件仓库](https://github.com/wenkesong-li/chromier)
 
+## 界面预览
+
+![浏览器环境概览，左侧按分组切换，右侧卡片显示出口位置、纯净度和延迟](docs/images/workspace.jpg)
+
+从左侧切换分组，点击卡片启动或切换窗口。图中「技术文档」正在运行，卡片下方显示这个环境的内存和磁盘占用，顶部显示整个工作区的用量。
+
+![内嵌 Chromium 工具栏，包含代理、延迟、IP、模拟坐标、标签数、资源和书签](docs/images/toolbar.jpg)
+
+| [代理与订阅](docs/guide.md#导入与检索代理) | [任务与批量执行](docs/guide.md#任务与批量执行) |
+| --- | --- |
+| [![勾选两个节点，比较网络类型、延迟与评分](docs/images/proxies.jpg)](docs/images/proxies.jpg) | [![勾选搜索和打开网址两条任务](docs/images/tasks.jpg)](docs/images/tasks.jpg) |
+| [搜索与绑定代理](docs/images/picker.jpg) · [编辑节点](docs/images/proxy-edit.jpg) | [编辑搜索任务](docs/images/task-edit.jpg) · [核对执行次数](docs/images/task-run.jpg) |
+
+| [IP 纯净度](docs/guide.md#测速与评分) | [批量跟随出口 IP](docs/guide.md#跟随出口-ip) |
+| --- | --- |
+| [![出口网络类型、位置、评分进度条和检测标记](docs/images/ip-report.jpg)](docs/images/ip-report.jpg) | [![同时设置 GPS、时区和网页语言](docs/images/follow.jpg)](docs/images/follow.jpg) |
+
+以上是 v1.1.0 界面截图，使用演示环境和模拟网络数据。点击图片可看大图。更多示例见[新建环境](docs/guide.md#建立和管理环境)、[模拟定位](docs/guide.md#gps-与移动网页测试)、[批量跟随出口](docs/guide.md#跟随出口-ip)和[书签与历史](docs/guide.md#内嵌浏览器快捷键)。
+
 ## v1.1.0 实测
 
 macOS 和 Windows 的应用图标、管理器侧栏与内嵌起始页统一使用「指纹星球」。在侧栏底部打开[关于我们](docs/images/about.jpg)，可以查看版本和项目链接。
