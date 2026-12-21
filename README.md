@@ -4,9 +4,23 @@
 
 用一个中文桌面管理器打开多个独立的浏览器环境。每个环境可以有自己的浏览数据、启动网址、分组和代理。管理器使用 Tauri 与 Rust，默认调用本机 Google Chrome。正式版同时提供内嵌 Chromium，方便在地址栏旁查看当前出口。
 
-[下载 v1.1.0](https://github.com/wenkesong-li/chromier/releases/tag/v1.1.0) · [使用与排障](docs/guide.md) · [开发与打包](docs/build.md)
+[下载 v1.2.0](https://github.com/wenkesong-li/chromier/releases/tag/v1.2.0) · [使用与排障](docs/guide.md) · [开发与打包](docs/build.md)
 
 作者 [文可颂](https://github.com/wenkesong-li) · [作者的公开仓库](https://github.com/wenkesong-li?tab=repositories) · [Chromier 软件仓库](https://github.com/wenkesong-li/chromier)
+
+**使用许可**　[源码可见，个人非商业使用](LICENSE)。未经书面授权，禁止二次开发、商用、再分发和使用 AI 软件或智能体编译、构建、打包本软件。独立第三方组件遵循其原许可。
+
+## v1.2.0 新功能
+
+- **书签管理**　右键书签栏新建书签或文件夹，支持批量移动、删除和 HTML 导入导出。导入脚本后需先为目标环境启用，再逐次确认运行。[书签操作](docs/guide.md#书签与脚本)
+- **扩展管理**　将本地解压的扩展分配给指定内嵌环境，支持多选启用和停用。内嵌引擎仅支持部分扩展 API。需要 Chrome 网上应用店时请选择本机 Chrome。[扩展操作](docs/guide.md#扩展管理)
+- **安装和更新**　Windows 新增 MSI 安装包，ZIP 首次启动创建快捷方式。关于页可检查更新，确认后校验签名及摘要，安装前备份配置。[升级与恢复](docs/guide.md#自动更新与恢复)
+
+![扩展管理页面，勾选两个内嵌环境后可批量启用本地阅读助手](docs/images/addons.jpg)
+
+| 批量管理书签 | 编辑脚本书签 | 当前窗口的扩展状态 |
+| --- | --- | --- |
+| [![勾选书签后选择移动或删除](docs/images/library.jpg)](docs/images/library.jpg) | [![可在编辑器中查看完整脚本](docs/images/script.jpg)](docs/images/script.jpg) | [![内嵌窗口列出本环境的扩展](docs/images/engine-addons.jpg)](docs/images/engine-addons.jpg) |
 
 ## 界面预览
 
@@ -25,9 +39,9 @@
 | --- | --- |
 | [![出口网络类型、位置、评分进度条和检测标记](docs/images/ip-report.jpg)](docs/images/ip-report.jpg) | [![同时设置 GPS、时区和网页语言](docs/images/follow.jpg)](docs/images/follow.jpg) |
 
-以上是 v1.1.0 界面截图，使用演示环境和模拟网络数据。点击图片可看大图。更多示例见[新建环境](docs/guide.md#建立和管理环境)、[模拟定位](docs/guide.md#gps-与移动网页测试)、[批量跟随出口](docs/guide.md#跟随出口-ip)和[书签与历史](docs/guide.md#内嵌浏览器快捷键)。
+以上为 v1.2.0 环境概览及 v1.1.0 的操作截图，使用演示环境和模拟网络数据。点击图片可看大图。更多示例见[新建环境](docs/guide.md#建立和管理环境)、[模拟定位](docs/guide.md#gps-与移动网页测试)、[批量跟随出口](docs/guide.md#跟随出口-ip)和[书签与历史](docs/guide.md#内嵌浏览器快捷键)。
 
-## v1.1.0 实测
+## 硬件隐私实测（v1.1.0）
 
 macOS 和 Windows 的应用图标、管理器侧栏与内嵌起始页统一使用「指纹星球」。在侧栏底部打开[关于我们](docs/images/about.jpg)，可以查看版本和项目链接。
 
@@ -39,14 +53,15 @@ macOS 和 Windows 的应用图标、管理器侧栏与内嵌起始页统一使�
 
 ## 下载
 
-每个平台提供一个正式包，包含内嵌 Chromium，也可使用已安装的 Google Chrome。
+以下均为正式版，包含内嵌 Chromium，也可使用已安装的 Google Chrome。
 
 | 平台 | 正式版 |
 | --- | --- |
-| macOS · Apple 芯片 | [Chromier-1.1.0-arm64.zip](https://github.com/wenkesong-li/chromier/releases/download/v1.1.0/Chromier-1.1.0-arm64.zip) |
-| Windows · 64 位 x86 | [Chromier-1.1.0-windows-x64.zip](https://github.com/wenkesong-li/chromier/releases/download/v1.1.0/Chromier-1.1.0-windows-x64.zip) |
+| macOS · Apple 芯片 | [Chromier-1.2.0-arm64.zip](https://github.com/wenkesong-li/chromier/releases/download/v1.2.0/Chromier-1.2.0-arm64.zip) |
+| Windows x64 · 安装版 | [Chromier-1.2.0-windows-x64.msi](https://github.com/wenkesong-li/chromier/releases/download/v1.2.0/Chromier-1.2.0-windows-x64.msi) |
+| Windows x64 · 解压版 | [Chromier-1.2.0-windows-x64.zip](https://github.com/wenkesong-li/chromier/releases/download/v1.2.0/Chromier-1.2.0-windows-x64.zip) |
 
-从发布页下载对应 ZIP 和 [SHA256SUMS.txt](https://github.com/wenkesong-li/chromier/releases/download/v1.1.0/SHA256SUMS.txt)。[校验文件](docs/build.md#校验下载)后解压。Mac 将 Chromier.app 移至应用程序目录。Windows 保留完整文件夹，运行顶层 Chromier.exe，需要 WebView2 运行时。macOS 使用本地临时签名，未经 Apple 公证。Windows 未做发布者签名。请遵守设备的安全策略。
+从发布页下载对应安装包和 [SHA256SUMS.txt](https://github.com/wenkesong-li/chromier/releases/download/v1.2.0/SHA256SUMS.txt)。[校验文件](docs/build.md#校验下载)后，Mac 解压并将 Chromier.app 移至应用程序目录。Windows 可双击 MSI 安装，或将 ZIP 完整解压到固定的可写目录，运行顶层 Chromier.exe。两种 Windows 包均需要 WebView2 运行时。macOS 使用本地临时签名，未经 Apple 公证。Windows 未做发布者签名。请遵守设备的安全策略。
 
 ## 第一次使用
 
@@ -72,6 +87,8 @@ macOS 和 Windows 的应用图标、管理器侧栏与内嵌起始页统一使�
 | 登录状态、书签、历史 | 独立 Chrome 用户目录，支持 Chrome 自带功能 | 独立分区，内置书签、历史和下载管理 |
 | 当前代理及评分 | 在管理器的环境卡片查看 | 管理器和浏览器顶部，可在当前会话重测 |
 | 语言、时区、外观与隐私偏好 | 使用 Chrome 和系统设置 | 在环境设置中调整 |
+| 扩展 | 通过 Chrome 管理 | 通过管理器按环境分配本地解压扩展 |
+| 脚本书签 | 由 Chrome 管理 | 默认关闭，按环境启用、逐次确认 |
 | 任务 | 批量打开、搜索 | 批量打开、搜索 |
 | 模拟定位与设备 | 使用浏览器原有设置 | 自定义经纬度、Pixel 8 或 Galaxy S23 |
 | 资源占用 | 环境卡片 | 环境卡片及窗口顶部 |
@@ -89,7 +106,7 @@ macOS 和 Windows 的应用图标、管理器侧栏与内嵌起始页统一使�
 
 感谢以上项目提供的设计思路。Chromier 的实际依赖及许可信息见下方维护说明。
 
-## 维护
+## 官方维护与反馈
 
 - [使用指南](docs/guide.md)涵盖批量绑定、节点修改、评分公式、隐私和备份。
 - [构建指南](docs/build.md)涵盖依赖、分平台打包、冒烟验证和发布检查。
