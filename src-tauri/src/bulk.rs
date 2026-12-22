@@ -3,6 +3,7 @@ use super::*;
 fn locked(w: &Workspace, id: &str) -> bool {
     w.active.contains_key(id) || w.opening.contains(id)
 }
+
 pub fn assign(w: &mut Workspace, payload: &V) -> Res<()> {
     let changes = payload
         .as_array()
@@ -121,6 +122,97 @@ pub fn edit(w: &mut Workspace, payload: &V) -> Res<()> {
         }
     }
     w.db.feeds = feeds;
+    Ok(())
+}
+
+/// 删除单个或多个未绑定的代理节点（若来源无剩余节点则自动移除空来源）
+pub fn delete_nodes(w: &mut Workspace, payload: &V) -> Res<()> {
+    if w.lists.is_some() || !w.refreshing.is_empty() {
+        return Err("请等待检测或订阅更新完成".into());
+    }
+    let ids = payload
+        .as_array()
+        .filter(|v| !v.is_empty())
+        .ok_or("请先选择要删除的节点")?;
+    let set: HashSet<&str> = ids.iter().filter_map(V::as_str).collect();
+    if set.is_empty() {
+        return Err("节点列表无效".into());
+    }
+    if w.db
+        .profiles
+        .iter()
+        .any(|p| set.contains(text(&p["proxy"])))
+    {
+        return Err("所选节点中有已被环境绑定的节点，请先解除绑定".into());
+    }
+    for feed in &mut w.db.feeds {
+        if let Some(nodes) = feed["nodes"].as_array_mut() {
+            nodes.retain(|n| !set.contains(text(&n["id"])));
+        }
+    }
+    w.db.feeds.retain(|f| {
+        f["nodes"]
+            .as_array()
+            .is_some_and(|nodes| !nodes.is_empty())
+    });
+    Ok(())
+}
+
+/// 批量修改环境的分组和标签（允许运行中在线修改）
+pub fn batch_group(w: &mut Workspace, payload: &V) -> Res<()> {
+    let ids = payload["ids"]
+        .as_array()
+        .filter(|v| !v.is_empty())
+        .ok_or("请先选择环境")?;
+    let set: HashSet<&str> = ids.iter().filter_map(V::as_str).collect();
+    let set_group = payload["group"].as_str();
+    let add_tags = payload["addTags"].as_array().map(|_| storage::clean_tags(&payload["addTags"]));
+    if set_group.is_none() && add_tags.is_none() {
+        return Err("请填写要修改的分组或标签".into());
+    }
+    for p in &mut w.db.profiles {
+        if set.contains(text(&p["id"])) {
+            if let Some(g) = set_group {
+                let clean: String = g.trim().chars().take(60).collect();
+                p["group"] = json!(clean);
+            }
+            if let Some(tags) = &add_tags {
+                let mut existing = storage::clean_tags(&p["tags"]);
+                for t in tags {
+                    if !existing.contains(t) && existing.len() < 12 {
+                        existing.push(t.clone());
+                    }
+                }
+                p["tags"] = json!(existing);
+            }
+        }
+    }
+    Ok(())
+}
+
+/// 批量删除已关闭的环境及其磁盘数据
+pub fn batch_remove(w: &mut Workspace, payload: &V) -> Res<()> {
+    let ids = payload
+        .as_array()
+        .filter(|v| !v.is_empty())
+        .ok_or("请先选择要删除的环境")?;
+    let mut clean_ids = Vec::new();
+    for v in ids {
+        let id = text(v);
+        check_id(id)?;
+        if locked(w, id) {
+            return Err("所选环境中有正在运行的窗口，请先关闭后再删除".into());
+        }
+        if !clean_ids.contains(&id) {
+            clean_ids.push(id);
+        }
+    }
+    for id in &clean_ids {
+        browser::remove(&w.db.root, id)?;
+        let _ = fs::remove_file(w.db.root.join(format!("sleep-{id}")));
+    }
+    let set: HashSet<&str> = clean_ids.into_iter().collect();
+    w.db.profiles.retain(|p| !set.contains(text(&p["id"])));
     Ok(())
 }
 

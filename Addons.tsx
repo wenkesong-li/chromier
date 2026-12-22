@@ -5,11 +5,19 @@ import {
   FolderPlus,
   Trash2,
   ShieldCheck,
+  ShieldAlert,
   Search,
   CheckCircle2,
   X,
   LockKeyhole,
+  Loader2,
 } from "lucide-react";
+
+const riskLabel: Record<string, { text: string; cls: string }> = {
+  high: { text: "高敏感权限", cls: "riskHigh" },
+  medium: { text: "中等权限", cls: "riskMid" },
+  low: { text: "低风险权限", cls: "riskLow" },
+};
 
 export function Addons({ data, call, ask }: any) {
   const [catalog, setCatalog] = useState<any>(),
@@ -30,6 +38,7 @@ export function Addons({ data, call, ask }: any) {
       version: "JavaScript",
       enabled: catalog?.scripts || [],
       access: [],
+      risk: "",
     },
     ...(catalog?.extensions || []),
   ];
@@ -39,13 +48,14 @@ export function Addons({ data, call, ask }: any) {
     data.active.includes(p.id) || data.opening.includes(p.id);
   const available = (p) => p.engine === "embedded" && !locked(p);
   const rows = data.profiles.filter((p) =>
-    (p.name + " " + p.group)
+    (p.name + " " + p.group + " " + (p.tags || []).join(" "))
       .toLowerCase()
       .includes(filter.trim().toLowerCase()),
   );
   const targets = rows.filter(available);
   const selected = targets.filter((p) => ids.includes(p.id));
   const enabled = (p) => item.enabled.includes(p.id);
+
   const change = async (op, a, msg) => {
     setBusy(true);
     status("");
@@ -70,6 +80,7 @@ export function Addons({ data, call, ask }: any) {
       setBusy(false);
     }
   };
+
   function apply(on: boolean) {
     const chosen = selected.filter((p) => enabled(p) !== on);
     const action = on ? "启用" : "停用";
@@ -94,35 +105,50 @@ export function Addons({ data, call, ask }: any) {
           chosen.map((p) => p.name).join("、") +
           "。" +
           (scripts
-            ? "脚本可读取和修改当前页面，每次运行前仍会确认。"
+            ? "脚本可读取和修改当前页面，每次运行前仍会展示敏感操作提醒并逐次确认。"
             : "扩展可能自动读取和修改网页，请确认来源可信并检查权限。"),
         submit,
       );
     else submit();
   }
+
   const blocked = data.profiles.some((p) => locked(p) && enabled(p));
+  const risk = !scripts ? riskLabel[item.risk] : null;
+
   return (
     <div className="addons">
       <div className="row top">
         <div>
           <h1>扩展管理</h1>
-          <p>为内嵌 Chromium 单独或批量设置。请先关闭要调整的环境。</p>
+          <p>
+            为内嵌 Chromium 单独或批量分配本地扩展。已自动拦截会破坏代理与调试隔离的冲突权限。
+          </p>
         </div>
         <button
           className="primary"
           disabled={busy}
           onClick={() =>
-            change("installAddon", null, "已添加，检查权限后选择环境启用。")
+            change("installAddon", null, "已添加扩展，检查权限后选择环境启用。")
           }
         >
           <FolderPlus />
           加载本地扩展
         </button>
       </div>
-      <div role="status" className="addonNotice">
-        {busy ? "正在处理…" : error || notice}
-      </div>
-      {catalog && (
+      {(busy || error || notice) && (
+        <div
+          role={error ? "alert" : "status"}
+          className={"addonNotice" + (error ? " isError" : "")}
+        >
+          {busy ? "正在处理…" : error || notice}
+        </div>
+      )}
+      {!catalog ? (
+        <div className="empty">
+          <Loader2 size={32} className="spin" />
+          <h3>正在读取扩展清单…</h3>
+        </div>
+      ) : (
         <div className="addonLayout">
           <div className="addonList">
             <small>功能与扩展 · {list.length}</small>
@@ -149,13 +175,19 @@ export function Addons({ data, call, ask }: any) {
               </button>
             ))}
             <p>
-              选择含 manifest.json 的可信目录。添加后默认停用，仅支持部分扩展
-              API。商店扩展请使用本机 Chrome。
+              选择含 manifest.json 的可信目录。添加后默认停用，安全策略会自动拒绝含
+              proxy / privacy / debugger / nativeMessaging 权限的扩展。
             </p>
           </div>
           <div className="accessPane">
             <div className="row">
               <b className="grow">{item.name}</b>
+              {risk && (
+                <span className={"riskBadge " + risk.cls}>
+                  <ShieldAlert size={13} />
+                  {risk.text}
+                </span>
+              )}
               {!scripts && (
                 <button
                   className="removeExt"
@@ -170,6 +202,7 @@ export function Addons({ data, call, ask }: any) {
                         "」？将删除工作区中的扩展副本，保留原始目录。",
                       () =>
                         change("removeAddon", { id: item.id }, "已卸载扩展"),
+                      { danger: true, confirmText: "确认卸载" },
                     )
                   }
                 >
@@ -180,7 +213,7 @@ export function Addons({ data, call, ask }: any) {
             </div>
             {scripts ? (
               <p>
-                导入或收藏脚本不会执行。启用后，点击脚本书签并核对网站，每次仅授权当前网页运行一次。
+                导入或收藏脚本不会自动执行。启用后，点击脚本书签将扫描潜在敏感操作并由你逐次确认运行。
               </p>
             ) : (
               <div className="accessNote">
@@ -195,7 +228,7 @@ export function Addons({ data, call, ask }: any) {
             <div className="row addonSearch">
               <Search />
               <input
-                placeholder="搜索环境名称或分组"
+                placeholder="搜索环境名称、分组或标签"
                 value={filter}
                 onChange={(e) => {
                   search(e.target.value);
@@ -204,6 +237,7 @@ export function Addons({ data, call, ask }: any) {
               />
               {filter && (
                 <button
+                  aria-label="清空搜索"
                   onClick={() => {
                     search("");
                     pick([]);

@@ -1,21 +1,22 @@
 const { contextBridge, ipcRenderer } = require("electron");
+const ALLOWED_EVENTS = new Set([
+  "changed",
+  "tabs",
+  "location",
+  "library",
+  "downloads",
+  "cookies",
+  "notice",
+  "panel",
+  "findFocus",
+  "found",
+]);
 contextBridge.exposeInMainWorld("api", {
-  call: (op, a) => ipcRenderer.invoke("manage", op, a),
   act: (op, a) => ipcRenderer.send("action", op, a),
   on: (key, fn) => {
-    if (
-      [
-        "changed",
-        "tabs",
-        "location",
-        "library",
-        "downloads",
-        "notice",
-        "panel",
-        "findFocus",
-        "found",
-      ].includes(key)
-    )
-      ipcRenderer.on(key, (_, data) => fn(data));
+    if (!ALLOWED_EVENTS.has(key) || typeof fn !== "function") return () => {};
+    const listener = (_, data) => fn(data);
+    ipcRenderer.on(key, listener);
+    return () => ipcRenderer.removeListener(key, listener);
   },
 });

@@ -27,6 +27,7 @@ type Entry = {
   timing: string;
   rating: string;
   hint: string;
+  boundCount: number;
   special?: boolean;
 };
 const normalize = (s: string) => s.normalize("NFKC").toLocaleLowerCase().trim();
@@ -40,9 +41,10 @@ const keep: Entry = {
   score: null,
   timing: "",
   rating: "",
+  boundCount: 0,
   hint: "恢复每个空间当前使用的代理",
 };
-const rowHeight = 48;
+const rowHeight = 50;
 type Catalog = { entries: Entry[]; byId: Map<string, Entry> };
 
 export function proxyCatalog(
@@ -51,18 +53,28 @@ export function proxyCatalog(
   tcp: Record<string, string>,
   states: Record<string, string>,
   locationOf: (a: any) => string,
+  usageMap?: Map<string, string[]>,
 ): Catalog {
   function entry(node: any, source: string, direct = false): Entry {
     const a = node.audit;
     const name = direct ? "直连（不使用代理）" : node.name;
-    const proto = direct ? "" : node.type.toUpperCase();
+    const proto = direct ? "" : (node.type || "").toUpperCase();
     const location = a && !a.error ? locationOf(a) : "";
-    const summary = [source, proto, location].filter(Boolean).join(" · ");
+    const bound = direct ? [] : usageMap?.get(node.id) || [];
+    const summary = [
+      source,
+      proto,
+      location,
+      bound.length ? `已绑定 ${bound.length} 环境` : "",
+    ]
+      .filter(Boolean)
+      .join(" · ");
     const search = normalize(
       [
         name,
         source,
         proto,
+        node.host,
         location,
         a?.country,
         a?.code,
@@ -96,6 +108,7 @@ export function proxyCatalog(
       summary,
       https ? "HTTPS 请求中位数 " + timing : timing,
       rating,
+      bound.length ? "当前使用环境：" + bound.join("、") : "",
       a?.time && new Date(a.time).toLocaleString("zh-CN"),
     ]
       .filter(Boolean)
@@ -110,6 +123,7 @@ export function proxyCatalog(
       timing,
       rating,
       hint,
+      boundCount: bound.length,
       special: direct,
     };
   }
@@ -119,6 +133,7 @@ export function proxyCatalog(
   ];
   return { entries, byId: new Map(entries.map((n) => [n.id, n])) };
 }
+
 function Metrics({ item }: { item: Entry }) {
   if (!item.timing) return null;
   const color =
@@ -136,6 +151,7 @@ function Metrics({ item }: { item: Entry }) {
     </>
   );
 }
+
 type Props = {
   catalog: Catalog;
   value: string;
@@ -143,6 +159,7 @@ type Props = {
   label: string;
   unified?: boolean;
 };
+
 export function ProxyPicker(props: Props) {
   const { catalog, value, label, onChange } = props;
   const trigger = useRef<HTMLButtonElement>(null);
@@ -197,7 +214,7 @@ export function ProxyPicker(props: Props) {
   );
 }
 
-type Sort = "score" | "delay" | "";
+type Sort = "score" | "delay" | "unused" | "";
 function ChoiceList({
   catalog,
   value,
@@ -219,6 +236,7 @@ function ChoiceList({
   const panel = useRef<HTMLDivElement>(null),
     input = useRef<HTMLInputElement>(null),
     list = useRef<HTMLDivElement>(null);
+
   const matches = useMemo(() => {
     const words = normalize(q).split(/\s+/).filter(Boolean);
     const rows = (
@@ -228,6 +246,7 @@ function ChoiceList({
       rows.sort((a, b) => {
         if (a.special || b.special)
           return Number(!!b.special) - Number(!!a.special);
+        if (sort === "unused") return a.boundCount - b.boundCount;
         const left = a[sort],
           right = b[sort];
         if (left == null || right == null)
@@ -236,16 +255,18 @@ function ChoiceList({
       });
     return rows;
   }, [q, sort, catalog, unified]);
+
   const active = Math.max(
     0,
     matches.findIndex((n) => n.id === (cursor ?? (q || sort ? null : value))),
   );
   const count = matches.filter((n) => !n.special).length;
+
   useLayoutEffect(() => {
     const box = panel.current!;
     const position = () => {
       const r = anchor.getBoundingClientRect();
-      const width = Math.min(Math.max(490, r.width), innerWidth - 24);
+      const width = Math.min(Math.max(510, r.width), innerWidth - 24);
       const above = r.top - 16,
         below = innerHeight - r.bottom - 16;
       const down = below >= 335 || below >= above;
@@ -254,7 +275,7 @@ function ChoiceList({
         left:
           Math.max(12, Math.min(r.right - width, innerWidth - width - 12)) +
           "px",
-        maxHeight: Math.min(378, down ? below : above) + "px",
+        maxHeight: Math.min(390, down ? below : above) + "px",
         top: down ? r.bottom + 5 + "px" : "auto",
         bottom: down ? "auto" : innerHeight - r.top + 5 + "px",
       });
@@ -279,6 +300,7 @@ function ChoiceList({
       window.removeEventListener("resize", position);
     };
   }, [anchor]);
+
   useLayoutEffect(() => {
     const el = list.current!;
     const top = active * rowHeight;
@@ -287,6 +309,7 @@ function ChoiceList({
       el.scrollTop = top + rowHeight - el.clientHeight;
     scroll(el.scrollTop);
   }, [active, q, sort, matches.length]);
+
   function changeSearch(v: string) {
     query(v);
     move(null);
@@ -296,6 +319,7 @@ function ChoiceList({
     move(null);
     input.current?.focus({ preventScroll: true });
   }
+
   const first = Math.max(0, Math.floor(offset / rowHeight) - 4);
   const limit = first + 18;
   return (
@@ -343,7 +367,7 @@ function ChoiceList({
               ? id + "-" + active
               : undefined
           }
-          placeholder="搜索节点、订阅、地区、协议或 IP"
+          placeholder="搜索节点、订阅、地区、协议、域名或 IP"
           value={q}
           onChange={(e) => changeSearch(e.target.value)}
         />
@@ -362,6 +386,14 @@ function ChoiceList({
       </div>
       <div className="choiceHead">
         <span aria-live="polite">节点 · {count}</span>
+        <button
+          type="button"
+          title="优先显示未绑定的独立节点（防关联）"
+          aria-pressed={sort === "unused"}
+          onClick={() => reorder("unused")}
+        >
+          空闲优先
+        </button>
         <button
           type="button"
           title="按延迟从低到高排序，再点恢复"

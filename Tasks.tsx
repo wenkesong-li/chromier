@@ -22,7 +22,20 @@ const engines = {
 };
 const flip = (xs: string[], v: string) =>
   xs.includes(v) ? xs.filter((x) => x !== v) : [...xs, v];
-export function Tasks({ visible, profiles, active, call, count }: any) {
+
+function validateUrl(raw: string) {
+  try {
+    const u = new URL(raw);
+    if (!["http:", "https:"].includes(u.protocol))
+      return "仅支持 HTTP 或 HTTPS 协议的完整网址";
+    if (u.username || u.password) return "网址不允许包含账号或密码凭据";
+    return "";
+  } catch {
+    return "请输入包含 https:// 或 http:// 的完整网址";
+  }
+}
+
+export function Tasks({ visible, profiles, active, call, count, notify }: any) {
   const [items, set] = useState<any[]>([]),
     [checked, mark] = useState<string[]>([]),
     [q, query] = useState(""),
@@ -30,9 +43,11 @@ export function Tasks({ visible, profiles, active, call, count }: any) {
     [err, error] = useState(""),
     [search, S] = useState(""),
     [report, R] = useState<any>(),
-    [saving, saveBusy] = useState(false);
+    [saving, saveBusy] = useState(false),
+    [intervalMs, setIntervalMs] = useState(450);
   const stop = useRef(false),
     [ready, readySet] = useState(false);
+
   const replace = (rows) => {
     set(rows);
     count(rows.length);
@@ -49,6 +64,7 @@ export function Tasks({ visible, profiles, active, call, count }: any) {
       mark([]);
     }
   }, [visible]);
+
   const names = new Map(profiles.map((p) => [p.id, p.name]));
   const label = (t) =>
     t.profiles.map((id) => names.get(id) || "环境已删除").join("、");
@@ -60,6 +76,7 @@ export function Tasks({ visible, profiles, active, call, count }: any) {
   );
   const selected = shown.filter((t) => checked.includes(t.id));
   const busy = report?.running || saving;
+
   const begin = (rows: any[] = [], action = "edit") => {
     const one = rows.length === 1 ? rows[0] : null;
     error("");
@@ -69,27 +86,37 @@ export function Tasks({ visible, profiles, active, call, count }: any) {
       ids: rows.map((t) => t.id),
       name: one?.name || "",
       value: one?.value || "",
-      engine: one?.engine || (rows.length ? "" : "google"),
+      engine: one?.engine || (rows.length ? "" : "url"),
       profiles:
         one?.profiles.filter((id) => names.has(id)) ||
         (rows.length ? [] : profiles.length === 1 ? [profiles[0].id] : []),
     });
   };
+
   const save = async (ev) => {
     ev.preventDefault();
     if (busy) return;
-    saveBusy(true);
     error("");
+    const { ids, profiles: targets, engine } = edit;
+    const value = edit.value.trim(),
+      name = edit.name.trim();
+    if (
+      edit.action !== "delete" &&
+      ids.length <= 1 &&
+      (!value || !name || !targets.length)
+    ) {
+      error("请填写名称、内容并选择目标环境");
+      return;
+    }
+    if (edit.action !== "delete" && engine === "url" && value) {
+      const urlErr = validateUrl(value);
+      if (urlErr) {
+        error(urlErr);
+        return;
+      }
+    }
+    saveBusy(true);
     try {
-      const { ids, profiles: targets, engine } = edit;
-      const value = edit.value.trim(),
-        name = edit.name.trim();
-      if (
-        edit.action !== "delete" &&
-        ids.length <= 1 &&
-        (!value || !name || !targets.length)
-      )
-        throw Error("请填写名称、内容并选择目标环境");
       const update = (t) => ({
         ...t,
         ...(name ? { name } : {}),
@@ -107,13 +134,17 @@ export function Tasks({ visible, profiles, active, call, count }: any) {
       mark([]);
       E(null);
       R(null);
-      query("");
+      notify?.(
+        edit.action === "delete" ? "已删除所选任务" : "任务已保存",
+        "success",
+      );
     } catch (e) {
       error(e.message);
     } finally {
       saveBusy(false);
     }
   };
+
   const execute = async (rows) => {
     if (busy) return;
     E(null);
@@ -139,13 +170,14 @@ export function Tasks({ visible, profiles, active, call, count }: any) {
       }
       results.done++;
       R({ ...results });
-      if (results.done < queue.length)
-        await new Promise((resolve) => setTimeout(resolve, 350));
+      if (results.done < queue.length && !stop.current)
+        await new Promise((resolve) => setTimeout(resolve, intervalMs));
     }
     R({ ...results, running: false, cancelled: results.done < queue.length });
   };
+
   const filtered = profiles.filter((p) =>
-    (p.name + " " + p.group)
+    (p.name + " " + p.group + " " + (p.tags || []).join(" "))
       .toLowerCase()
       .includes(search.trim().toLowerCase()),
   );
@@ -154,13 +186,15 @@ export function Tasks({ visible, profiles, active, call, count }: any) {
   const runs = (
     edit?.ids.length ? items.filter((t) => edit.ids.includes(t.id)) : []
   ).reduce((n, t) => n + t.profiles.length, 0);
+
   if (!visible) return null;
+
   return (
     <div className="taskPage">
       <div className="row top">
         <div>
-          <h1>任务</h1>
-          <p>在指定环境打开网页或搜索关键词，运行中的环境会新建标签页。</p>
+          <h1>批量任务</h1>
+          <p>在指定环境批量打开网页或搜索关键词，运行中的环境会直接新建标签页。</p>
         </div>
         <button
           className="primary"
@@ -180,7 +214,6 @@ export function Tasks({ visible, profiles, active, call, count }: any) {
               value={q}
               onChange={(e) => {
                 query(e.target.value);
-                mark([]);
               }}
             />
           </div>
@@ -192,6 +225,7 @@ export function Tasks({ visible, profiles, active, call, count }: any) {
             批量编辑
           </button>
           <button
+            className="dangerGhost"
             disabled={!selected.length || busy}
             onClick={() => begin(selected, "delete")}
             title="删除所选任务"
@@ -213,13 +247,13 @@ export function Tasks({ visible, profiles, active, call, count }: any) {
           <div className="row">
             <b>
               {report.running
-                ? "正在打开"
+                ? "正在执行"
                 : report.cancelled
                   ? "已停止"
                   : "执行结束"}
             </b>
             <progress max={report.total} value={report.done} />
-            {report.done} / {report.total}　已发出{" "}
+            {report.done} / {report.total}　成功{" "}
             {report.done - report.failed.length}　失败 {report.failed.length}
             <button
               onClick={() => (report.running ? (stop.current = true) : R(null))}
@@ -241,62 +275,66 @@ export function Tasks({ visible, profiles, active, call, count }: any) {
       )}
       {!edit && err && <p role="alert">{err}</p>}
       {shown.length ? (
-        <div className="taskTable">
-          <div className="taskLine taskHeading">
-            <input
-              type="checkbox"
-              aria-label="全选当前列表"
-              checked={selected.length === shown.length}
-              onChange={(e) =>
-                mark(e.target.checked ? shown.map((t) => t.id) : [])
-              }
-            />
-            <span>任务名称</span>
-            <span>操作与内容</span>
-            <span>目标环境</span>
-            <span>操作</span>
-          </div>
-          {shown.map((t) => (
-            <div
-              key={t.id}
-              className={"taskLine " + (checked.includes(t.id) ? "chosen" : "")}
-            >
+        <div className="taskTableWrap">
+          <div className="taskTable">
+            <div className="taskLine taskHeading">
               <input
                 type="checkbox"
-                aria-label={"选择 " + t.name}
-                checked={checked.includes(t.id)}
-                onChange={() => mark(flip(checked, t.id))}
+                aria-label="全选当前列表"
+                checked={shown.length > 0 && selected.length === shown.length}
+                onChange={(e) =>
+                  mark(e.target.checked ? shown.map((t) => t.id) : [])
+                }
               />
-              <b title={t.name}>{t.name}</b>
-              <div title={t.value}>
-                <span className="row">
-                  {t.engine === "url" ? <Globe2 /> : <Search />}
-                  {engines[t.engine]}
-                </span>
-                <small>{t.value}</small>
-              </div>
-              <div title={label(t)}>
-                {t.profiles.length} 个环境<small>{label(t)}</small>
-              </div>
-              <div className="row">
-                <button
-                  title="编辑任务"
-                  disabled={busy}
-                  onClick={() => begin([t])}
-                >
-                  <Pencil />
-                </button>
-                <button
-                  title="运行任务"
-                  disabled={busy}
-                  onClick={() => begin([t], "run")}
-                >
-                  <Play />
-                  运行
-                </button>
-              </div>
+              <span>任务名称</span>
+              <span>操作与内容</span>
+              <span>目标环境</span>
+              <span>操作</span>
             </div>
-          ))}
+            {shown.map((t) => (
+              <div
+                key={t.id}
+                className={
+                  "taskLine " + (checked.includes(t.id) ? "chosen" : "")
+                }
+              >
+                <input
+                  type="checkbox"
+                  aria-label={"选择 " + t.name}
+                  checked={checked.includes(t.id)}
+                  onChange={() => mark(flip(checked, t.id))}
+                />
+                <b title={t.name}>{t.name}</b>
+                <div title={t.value}>
+                  <span className="row">
+                    {t.engine === "url" ? <Globe2 /> : <Search />}
+                    {engines[t.engine]}
+                  </span>
+                  <small>{t.value}</small>
+                </div>
+                <div title={label(t)}>
+                  {t.profiles.length} 个环境<small>{label(t)}</small>
+                </div>
+                <div className="row">
+                  <button
+                    title="编辑任务"
+                    disabled={busy}
+                    onClick={() => begin([t])}
+                  >
+                    <Pencil />
+                  </button>
+                  <button
+                    title="运行任务"
+                    disabled={busy}
+                    onClick={() => begin([t], "run")}
+                  >
+                    <Play />
+                    运行
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
       ) : (
         <div className="empty">
@@ -307,17 +345,25 @@ export function Tasks({ visible, profiles, active, call, count }: any) {
               : items.length
                 ? "没有匹配的任务"
                 : profiles.length
-                  ? "创建第一个任务"
+                  ? "创建第一个批量任务"
                   : "请先新建浏览器环境"}
           </h3>
-          {!items.length &&
-            profiles.length > 0 &&
-            "选好环境和内容后，下次可以直接运行。"}
+          {!items.length && profiles.length > 0 && (
+            <p>配置目标网址与环境列表后，可一键批量打开或定时轮询访问。</p>
+          )}
         </div>
       )}
       {edit && (
         <div
           className="shade"
+          role="dialog"
+          aria-modal="true"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              E(null);
+              error("");
+            }
+          }}
           onKeyDown={(e) => {
             if (e.key === "Escape") {
               E(null);
@@ -353,8 +399,20 @@ export function Tasks({ visible, profiles, active, call, count }: any) {
               <>
                 <p>
                   将在指定环境执行 {runs}{" "}
-                  次打开操作。搜索内容会发送给对应搜索引擎。
+                  次打开操作。可设置启动间隔以减轻并发负载。
                 </p>
+                <label>
+                  启动间隔
+                  <select
+                    value={intervalMs}
+                    onChange={(e) => setIntervalMs(Number(e.target.value))}
+                  >
+                    <option value={350}>快速（0.35 秒）</option>
+                    <option value={1000}>平稳（1 秒）</option>
+                    <option value={2000}>缓速（2 秒）</option>
+                    <option value={3500}>防风控错峰（3.5 秒）</option>
+                  </select>
+                </label>
                 <div className="runSummary">
                   {items
                     .filter((t) => edit.ids.includes(t.id))
@@ -382,9 +440,20 @@ export function Tasks({ visible, profiles, active, call, count }: any) {
             ) : edit.action === "delete" ? (
               <>
                 <p>删除所选 {edit.ids.length} 个任务？已打开的标签页会保留。</p>
-                <button className="primary" disabled={busy}>
-                  确认删除
-                </button>
+                <div className="row" style={{ justifyContent: "flex-end" }}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      E(null);
+                      error("");
+                    }}
+                  >
+                    取消
+                  </button>
+                  <button className="danger" disabled={busy}>
+                    确认删除
+                  </button>
+                </div>
               </>
             ) : (
               <>
@@ -396,7 +465,7 @@ export function Tasks({ visible, profiles, active, call, count }: any) {
                       autoFocus
                       value={edit.name}
                       onChange={(e) => fill("name", e.target.value)}
-                      placeholder="例如，每日资料检索"
+                      placeholder="例如，每日店铺巡检"
                     />
                   </label>
                 )}
@@ -453,7 +522,7 @@ export function Tasks({ visible, profiles, active, call, count }: any) {
                   </button>
                 </div>
                 <input
-                  placeholder="查找环境或分组"
+                  placeholder="查找环境、分组或标签"
                   value={search}
                   onChange={(e) => S(e.target.value)}
                 />
@@ -477,7 +546,7 @@ export function Tasks({ visible, profiles, active, call, count }: any) {
                 </div>
                 <small>
                   {batch ? "未选择环境时保留原绑定，选择后将统一替换。" : ""}
-                  任务仅保存在本机，网址及关键词以明文保存。
+                  任务仅保存在本机，请勿在链接中粘贴密码或敏感令牌。
                 </small>
                 <button
                   className="primary"

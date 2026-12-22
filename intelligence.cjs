@@ -142,10 +142,17 @@ async function lists(key, sess, signal) {
         throw Error();
       if (item.date > latest) {
         const file = path.join(root(), key + "-" + item.date + ".gz");
-        fs.writeFileSync(file + ".tmp", zlib.gzipSync(text, { level: 1 }), {
-          mode: 0o600,
-        });
-        fs.renameSync(file + ".tmp", file);
+        const tmp = file + "." + require("node:crypto").randomUUID() + ".tmp";
+        try {
+          fs.writeFileSync(tmp, zlib.gzipSync(text, { level: 1 }), {
+            mode: 0o600,
+            flag: "wx",
+          });
+          fs.renameSync(tmp, file);
+        } catch (err) {
+          try { fs.rmSync(tmp, { force: true }); } catch {}
+          throw err;
+        }
         c.entries.set(item.date, item);
       }
       c.next = Date.now() + 6 * 3600000;

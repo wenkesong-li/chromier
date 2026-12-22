@@ -1,4 +1,4 @@
-// Each observation uses a fresh browser directory, never a user's live storage.
+// 每次本地诊断都使用独立临时目录，绝不读取或污染用户的真实浏览数据
 use super::*;
 use std::io::Read;
 use std::net::{TcpListener, TcpStream};
@@ -6,7 +6,7 @@ use std::thread::sleep;
 const PAGE: &str = include_str!("diagnostic.html");
 
 fn settings(state: &Shared, a: &V) -> Res<(V, PathBuf)> {
-    let w = state.lock().unwrap();
+    let w = lock_state(state);
     let p =
         w.db.profiles
             .iter()
@@ -18,14 +18,14 @@ fn settings(state: &Shared, a: &V) -> Res<(V, PathBuf)> {
     Ok((p.clone(), w.res.clone()))
 }
 
-// Only the explicitly requested network check contacts outside services.
+// 仅在用户主动触发联网核对出口时才访问外部服务
 pub fn route(state: &Shared, a: &V) -> Res<V> {
     let (p, res) = settings(state, a)?;
     let id = text(&p["proxy"]);
     let tunnel = if id.is_empty() {
         None
     } else {
-        let node = state.lock().unwrap().db.node(id)?.clone();
+        let node = lock_state(state).db.node(id)?.clone();
         Some(network::tunnel(&res, &node)?)
     };
     tauri::async_runtime::block_on(async {
@@ -34,7 +34,7 @@ pub fn route(state: &Shared, a: &V) -> Res<V> {
             .redirect(reqwest::redirect::Policy::none())
             .timeout(Duration::from_secs(7));
         if let Some(t) = &tunnel {
-            builder = builder.proxy(reqwest::Proxy::all(format!("http://127.0.0.1:{}", t.port))?);
+            builder = builder.proxy(reqwest::Proxy::all(t.proxy_url())?);
         }
         let c = builder.build()?;
         let (a, b, d, v4, v6) = tokio::join!(
@@ -44,18 +44,19 @@ pub fn route(state: &Shared, a: &V) -> Res<V> {
             audit::get(&c, "IPv4", "https://api.ipify.org?format=json"),
             audit::get(&c, "IPv6", "https://api6.ipify.org?format=json")
         );
-        Ok(json!({"checks":[a,b,d],"v4":v4["data"]["ip"],"v6":v6["data"]["ip"]}))
+        Ok(json!({"checks": [a, b, d], "v4": v4["data"]["ip"], "v6": v6["data"]["ip"]}))
     })
 }
 
 fn exchange(mut stream: TcpStream, origin: &str, route: &str) -> Res<Option<V>> {
     stream.set_read_timeout(Some(Duration::from_millis(700)))?;
     stream.set_write_timeout(Some(Duration::from_secs(1)))?;
-    let mut buf = [0u8; 24576];
+    let mut buf = vec![0u8; 49152];
     let mut size = 0;
     let start = Instant::now();
+    let expected_host = origin.strip_prefix("http://").unwrap_or(origin);
     loop {
-        if start.elapsed() > Duration::from_secs(2) {
+        if start.elapsed() > Duration::from_secs(2) || size >= buf.len() {
             return Ok(None);
         }
         let n = stream.read(&mut buf[size..])?;
@@ -75,21 +76,26 @@ fn exchange(mut stream: TcpStream, origin: &str, route: &str) -> Res<Option<V>> 
                 .and_then(|h| std::str::from_utf8(h.value).ok())
                 .unwrap_or("")
         };
-        if get("Host") != &origin[7..] || req.path != Some(route) {
+        if get("Host") != expected_host || req.path != Some(route) {
             stream.write_all(
                 b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
             )?;
             return Ok(None);
         }
         if req.method == Some("GET") {
-            write!(stream,"HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nCache-Control: no-store\r\nAccept-CH: Sec-CH-Device-Memory, Device-Memory\r\nContent-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; connect-src 'self'; worker-src blob:; frame-ancestors 'none'\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",PAGE.len(),PAGE)?;
+            write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nCache-Control: no-store\r\nAccept-CH: Sec-CH-Device-Memory, Device-Memory\r\nContent-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; connect-src 'self'; worker-src blob:; frame-ancestors 'none'\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                PAGE.len(),
+                PAGE
+            )?;
             return Ok(None);
         }
         if req.method != Some("POST") || get("Origin") != origin {
             return Ok(None);
         }
         let len: usize = get("Content-Length").parse()?;
-        if len > 16384 {
+        if len > 40960 {
             return Ok(None);
         }
         if size < offset + len {
@@ -102,13 +108,18 @@ fn exchange(mut stream: TcpStream, origin: &str, route: &str) -> Res<Option<V>> 
         d["memoryHint"] = json!(!get("Sec-CH-Device-Memory").is_empty() || !get("Device-Memory").is_empty());
         d["accept"] = json!(get("Accept-Language"));
         d["dnt"] = json!(get("DNT") == "1");
-        d["uaMatch"] = json!(get("User-Agent") == text(&d["ua"]));
+        let req_ua = get("User-Agent");
+        d["uaMatch"] = json!(req_ua == text(&d["ua"]));
+        d["uaClean"] = json!(!req_ua.contains("Electron/") && !req_ua.contains("Chromier/") && !req_ua.contains("HeadlessChrome"));
         d["chPlatform"] = json!(get("Sec-CH-UA-Platform").trim_matches('"'));
-        d.as_object_mut().unwrap().remove("ua");
+        if let Some(obj) = d.as_object_mut() {
+            obj.remove("ua");
+        }
         stream.write_all(b"HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n")?;
         return Ok(Some(d));
     }
 }
+
 fn observe(state: &Shared, server: &TcpListener, res: &Path, mut p: V) -> Res<V> {
     let dir = tempfile::Builder::new()
         .prefix("chromier-check-")
@@ -124,38 +135,51 @@ fn observe(state: &Shared, server: &TcpListener, res: &Path, mut p: V) -> Res<V>
     let mut native = None;
     let child = if p["engine"] == "embedded" {
         embedded = Some(Browser::start(dir.path(), res, p, None, false)?);
-        &mut embedded.as_mut().unwrap().child
+        &mut embedded.as_mut().ok_or("内嵌引擎初始化失败")?.child
     } else {
         let mut cmd = Command::new(chrome().ok_or("请先安装 Google Chrome")?);
         cmd.arg(format!("--user-data-dir={}", dir.path().display()))
             .args([
-                "--headless",
+                "--headless=new",
                 "--no-first-run",
                 "--no-default-browser-check",
+                "--disable-blink-features=AutomationControlled",
                 "--disable-background-networking",
                 "--disable-sync",
                 "--disable-component-update",
                 "--no-proxy-server",
                 "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
             ]);
-        if !text(&p["proxy"]).is_empty() {
+        let lang = text(&p["lang"]);
+        if !lang.is_empty() && lang != "system" {
+            cmd.arg(format!("--lang={lang}"));
+        }
+        #[cfg(unix)]
+        {
+            let zone = text(&p["zone"]);
+            if !zone.is_empty() {
+                cmd.env("TZ", zone);
+            }
+        }
+        if !text(&p["proxy"]).is_empty() || p["privacy"] == true {
             cmd.arg("--force-webrtc-ip-handling-policy=disable_non_proxied_udp");
         }
         native = Some(
-            cmd.arg(url)
+            cmd.arg("--")
+                .arg(url)
                 .stdout(Stdio::null())
                 .stderr(Stdio::null())
                 .stdin(Stdio::null())
                 .spawn()?,
         );
-        native.as_mut().unwrap()
+        native.as_mut().ok_or("Chrome 诊断进程初始化失败")?
     };
     let start = Instant::now();
     let result = loop {
         if start.elapsed() > Duration::from_secs(16) {
             break Err("本地检测超时，请重试".into());
         }
-        if state.lock().unwrap().quitting {
+        if lock_state(state).quitting {
             break Err("应用退出".into());
         }
         if child.try_wait().ok().flatten().is_some() {
@@ -168,40 +192,29 @@ fn observe(state: &Shared, server: &TcpListener, res: &Path, mut p: V) -> Res<V>
                 }
             }
             Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
-                sleep(Duration::from_millis(18))
+                sleep(Duration::from_millis(18));
             }
             Err(e) => break Err(e.into()),
         }
     };
     if let Some(engine) = embedded.as_mut() {
-        engine.stop(false);
-        for _ in 0..30 {
-            if engine.child.try_wait().ok().flatten().is_some() {
-                break;
-            }
-            sleep(Duration::from_millis(25))
-        }
-        if engine.child.try_wait().ok().flatten().is_none() {
-            let _ = engine.child.kill();
-        }
-        let _ = engine.child.wait();
+        engine.stop(true);
     } else if let Some(child) = native.as_mut() {
         let _ = child.kill();
         let _ = child.wait();
     }
     result
 }
+
 pub fn inspect(state: &Shared, a: &V) -> Res<V> {
     let (mut p, res) = settings(state, a)?;
     if p["engine"] == "embedded" {
-        // Worker locale is fixed when the engine starts, before exit matching.
         let original_language = p["lang"].clone();
         for field in ["lang", "zone"] {
             if p["follow"][field] == true && !a["region"][field].is_null() {
-                p[field] = a["region"][field].clone()
+                p[field] = a["region"][field].clone();
             }
         }
-        // No location prompt or background exit lookup in the local checker.
         p["gps"] = V::Null;
         p["follow"] = V::Null;
         p = profile(&p, false)?;

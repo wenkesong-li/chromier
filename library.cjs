@@ -174,11 +174,13 @@ function openLibrary(profile) {
     function flush() {
       clearTimeout(timer);
       if (!dirty) return;
+      const tmp = file + "." + id() + ".tmp";
       try {
-        fs.writeFileSync(file + ".tmp", JSON.stringify(data), { mode: 0o600 });
-        fs.renameSync(file + ".tmp", file);
+        fs.writeFileSync(tmp, JSON.stringify(data), { mode: 0o600, flag: "wx" });
+        fs.renameSync(tmp, file);
         dirty = false;
       } catch {
+        try { fs.rmSync(tmp, { force: true }); } catch {}
         toast("保存失败，请检查磁盘空间和文件权限");
       }
     }
@@ -282,6 +284,7 @@ function openLibrary(profile) {
         show("resize");
       }
       if (op === "bookmark") {
+        if (!a || typeof a !== "object") return;
         const url = bookmarkUrl(a.url);
         if (!url)
           return toast(
@@ -294,10 +297,10 @@ function openLibrary(profile) {
         const value = {
           id: existing?.id || id(),
           title:
-            a.title.trim() ||
+            String(a.title || "").trim() ||
             (url.startsWith("javascript:") ? "脚本书签" : url),
           url,
-          folder: a.folder.trim(),
+          folder: String(a.folder || "").trim(),
           time: existing?.time || Date.now(),
         };
         if (existing) Object.assign(existing, value);
@@ -447,8 +450,13 @@ function openLibrary(profile) {
       }
       if (op === "reveal") {
         const d = data.downloads.find((d) => d.id === a);
-        if (d?.path && fs.existsSync(d.path)) shell.showItemInFolder(d.path);
-        else toast("文件已移动或删除");
+        if (d?.path && path.isAbsolute(d.path) && fs.existsSync(d.path)) {
+          try {
+            if (!fs.lstatSync(d.path).isSymbolicLink()) shell.showItemInFolder(d.path);
+          } catch {
+            toast("无法打开文件位置");
+          }
+        } else toast("文件已移动或删除");
       }
       if (op === "pause" || op === "cancelDownload") {
         const item = transfers.get(a);

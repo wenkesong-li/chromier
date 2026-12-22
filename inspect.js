@@ -1,29 +1,68 @@
+// 同步环境深浅色主题 & 跨平台快捷键提示 & 多搜索引擎切换
+const params = new URLSearchParams(location.search);
+const themeParam = params.get("theme");
+if (themeParam === "dark" || themeParam === "light") {
+  document.documentElement.setAttribute("data-theme", themeParam);
+}
+const isMac = /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent);
+const kbdLoc = document.getElementById("kbdLocation");
+const kbdTab = document.getElementById("kbdTab");
+if (kbdLoc) kbdLoc.textContent = isMac ? "⌘ L" : "Ctrl + L";
+if (kbdTab) kbdTab.textContent = isMac ? "⌘ T" : "Ctrl + T";
+
+const ENGINES = {
+  google: { action: "https://www.google.com/search", param: "q", placeholder: "搜索 Google 或输入关键词" },
+  bing: { action: "https://www.bing.com/search", param: "q", placeholder: "搜索 Bing 或输入关键词" },
+  duckduckgo: { action: "https://duckduckgo.com/", param: "q", placeholder: "搜索 DuckDuckGo（隐私搜索）" },
+  baidu: { action: "https://www.baidu.com/s", param: "wd", placeholder: "搜索百度或输入关键词" },
+};
+const searchForm = document.getElementById("searchForm");
+const searchInput = document.getElementById("searchInput");
+for (const btn of document.querySelectorAll(".engines button")) {
+  btn.addEventListener("click", () => {
+    const key = btn.dataset.engine;
+    const cfg = ENGINES[key];
+    if (!cfg || !searchForm || !searchInput) return;
+    searchForm.action = cfg.action;
+    searchInput.name = cfg.param;
+    searchInput.placeholder = cfg.placeholder;
+    for (const b of document.querySelectorAll(".engines button")) {
+      const on = b === btn;
+      b.classList.toggle("active", on);
+      b.setAttribute("aria-selected", on ? "true" : "false");
+    }
+    searchInput.focus();
+  });
+}
+
 async function show() {
   const dl = document.querySelector("#local");
   const info = await navigator.userAgentData
     ?.getHighEntropyValues(["model", "platformVersion"])
     .catch(() => null);
+  const c = document.createElement("canvas");
+  const gl = c.getContext("webgl2") || c.getContext("webgl");
+  const ext = gl?.getExtension("WEBGL_debug_renderer_info");
+  const renderer = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : "未暴露/已禁用";
   dl.replaceChildren();
   for (const [name, value] of Object.entries({
-    浏览器内核:
-      "Chromium " + navigator.userAgent.match(/Chrome\/([\d.]+)/)?.[1],
+    浏览器标识: navigator.userAgent,
+    自动化检测: navigator.webdriver ? "已暴露 (webdriver=true)" : "正常 (false)",
+    "window.chrome": typeof window.chrome === "object" && window.chrome ? "存在（标准 Chrome）" : "缺失",
     网站语言: navigator.languages.join(", "),
     区域格式: Intl.NumberFormat().resolvedOptions().locale,
     当前时区: Intl.DateTimeFormat().resolvedOptions().timeZone,
-    网页外观: matchMedia("(prefers-color-scheme: dark)").matches
-      ? "深色"
-      : "浅色",
+    网页外观: matchMedia("(prefers-color-scheme: dark)").matches ? "深色" : "浅色",
     页面可用尺寸: innerWidth + " × " + innerHeight,
     屏幕尺寸: screen.width + " × " + screen.height,
     像素比: devicePixelRatio,
     系统平台: navigator.platform,
-    设备型号: info?.model || "浏览器未提供",
+    设备型号: info?.model || "桌面设备",
     触控点数: navigator.maxTouchPoints,
-    逻辑处理器: navigator.hardwareConcurrency ?? "浏览器未提供",
-    WebGPU: navigator.gpu ? "可用" : "浏览器未提供",
-    设备内存: navigator.deviceMemory
-      ? navigator.deviceMemory + " GiB（约）"
-      : "浏览器未提供",
+    逻辑处理器: navigator.hardwareConcurrency ?? "已隐藏",
+    设备内存: navigator.deviceMemory ? navigator.deviceMemory + " GiB（约）" : "已隐藏",
+    "WebGL 渲染器": renderer,
+    WebGPU: navigator.gpu ? "可用" : "已隐藏/不可用",
     "网卡 MAC 地址": "普通网页无法读取",
   })) {
     const k = document.createElement("dt"),
@@ -33,6 +72,7 @@ async function show() {
     dl.append(k, v);
   }
 }
+
 const byId = (id) => document.getElementById(id);
 const details = byId("check");
 const refresh = byId("refresh");
@@ -52,6 +92,7 @@ marks.forEach((v, i) => {
   tick.style.left = (i * 100) / 6 + "%";
   document.querySelector(".ticks").append(tick);
 });
+
 function renderScore(score) {
   const known = Number.isFinite(score);
   const index = known
@@ -67,12 +108,13 @@ function renderScore(score) {
     scale.style.setProperty("--pos", ((index + ratio) * 100) / 6 + "%");
     scale.setAttribute("aria-valuenow", String(score));
   } else scale.removeAttribute("aria-valuenow");
-  details.style.setProperty("--tone", tones[index] || "#b1b5c2");
+  details.style.setProperty("--tone", tones[index] || "#98a0b8");
   levels.forEach((el, i) => el.classList.toggle("active", i === index));
   byId("score").textContent = known ? score : "—";
   byId("grade").textContent = known ? levels[index].textContent : "暂不可评";
   byId("source").textContent = "Chromier · 本地评估";
 }
+
 let address = "",
   masked = false;
 function mask() {
@@ -93,6 +135,7 @@ byId("copy").onclick = async () => {
   }
   setTimeout(() => (byId("copy").textContent = "复制 IP"), 1800);
 };
+
 function display(data) {
   address = data?.ip || "";
   mask();
@@ -194,6 +237,7 @@ function display(data) {
     flags.append(row);
   }
 }
+
 async function lookup() {
   if (refresh.disabled) return;
   refresh.disabled = true;
@@ -210,6 +254,7 @@ async function lookup() {
     refresh.disabled = false;
   }
 }
+
 refresh.onclick = lookup;
 details.ontoggle = () => {
   if (details.open) {

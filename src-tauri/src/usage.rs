@@ -93,7 +93,7 @@ fn disk(root: &Path) -> Option<u64> {
 }
 pub fn read(state: &Shared, storage: bool) -> V {
     if storage {
-        let root = state.lock().unwrap().db.root.clone();
+        let root = lock_state(state).db.root.clone();
         json!(disk(&root))
     } else {
         let pid = std::process::id();
@@ -133,7 +133,7 @@ pub fn monitor(state: Shared, app: AppHandle) {
         loop {
             std::thread::sleep(Duration::from_secs(4));
             let (root, active) = {
-                let w = state.lock().unwrap();
+                let w = lock_state(&state);
                 if w.quitting {
                     return;
                 }
@@ -159,8 +159,9 @@ pub fn monitor(state: Shared, app: AppHandle) {
                 {
                     storage.insert(pid, (Instant::now(), profile_disk(&root, &id, embedded)));
                 }
-                let data = json!({"ram":rss.get(&pid),"total":ram,"disk":storage[&pid].1});
-                let mut w = state.lock().unwrap();
+                let disk_val = storage.get(&pid).and_then(|v| v.1);
+                let data = json!({"ram": rss.get(&pid), "total": ram, "disk": disk_val});
+                let mut w = lock_state(&state);
                 if let Some(b) = w
                     .active
                     .get_mut(&id)

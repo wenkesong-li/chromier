@@ -6,7 +6,7 @@ $stage = Split-Path -Parent $file
 try {
   Get-Process -Id ([int]$env:CHROMIER_PID) -ErrorAction SilentlyContinue | Wait-Process -Timeout 60
   if ($file.EndsWith('.msi')) {
-    $p = Start-Process "$env:SystemRoot\System32\msiexec.exe" -ArgumentList "/i `"$file`" /passive /norestart" -Wait -PassThru
+    $p = Start-Process -FilePath "$env:SystemRoot\System32\msiexec.exe" -ArgumentList @('/i', $file, '/passive', '/norestart') -Wait -PassThru
     if ($p.ExitCode -notin 0,3010) { throw "MSI returned $($p.ExitCode)" }
   } else {
     Expand-Archive -LiteralPath $file -DestinationPath "$stage\next"
@@ -35,6 +35,6 @@ try {
   Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue
 } catch {
   $_ | Out-File "$stage\upgrade-error.txt"
-  Start-Process explorer.exe -ArgumentList "`"$stage`""
+  Start-Process -FilePath explorer.exe -ArgumentList @($stage)
   exit 1
 }

@@ -1,5 +1,12 @@
 set -eu
-while kill -0 "$1" 2>/dev/null; do sleep 0.2; done
+waited=0
+while kill -0 "$1" 2>/dev/null; do
+  sleep 0.2
+  waited=$((waited + 1))
+  if [ "$waited" -ge 300 ]; then
+    exit 1
+  fi
+done
 old=$2
 stage=$3
 [ -d "$stage/Chromier.app" ] && [ -d "$old" ] || exit 1

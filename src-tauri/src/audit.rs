@@ -297,7 +297,7 @@ pub async fn probe(root: PathBuf, res: PathBuf, node: Option<V>, lists: Arc<List
     };
     let mut builder = Client::builder().no_proxy();
     if let Some(t) = &tunnel {
-        builder = builder.proxy(reqwest::Proxy::all(format!("http://127.0.0.1:{}", t.port))?);
+        builder = builder.proxy(reqwest::Proxy::all(t.proxy_url())?);
     }
     let c = builder
         .timeout(Duration::from_millis(6500))

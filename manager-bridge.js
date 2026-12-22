@@ -97,7 +97,14 @@ event.listen("preview", (e) => emit("preview", e.payload));
 event.listen("warning", (e) => emit("warning", e.payload));
 window.api = {
   on(key, fn) {
+    if (typeof fn !== "function") return () => {};
     (handlers[key] ??= []).push(fn);
+    return () => {
+      const list = handlers[key];
+      if (!list) return;
+      const idx = list.indexOf(fn);
+      if (idx >= 0) list.splice(idx, 1);
+    };
   },
   async call(op, a) {
     try {

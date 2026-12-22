@@ -4,11 +4,17 @@
 
 用一个中文桌面管理器打开多个独立的浏览器环境。每个环境可以有自己的浏览数据、启动网址、分组和代理。管理器使用 Tauri 与 Rust，默认调用本机 Google Chrome。正式版同时提供内嵌 Chromium，方便在地址栏旁查看当前出口。
 
-[下载 v1.2.0](https://github.com/wenkesong-li/chromier/releases/tag/v1.2.0) · [使用与排障](docs/guide.md) · [开发与打包](docs/build.md)
+[下载 v1.3.0](https://github.com/wenkesong-li/chromier/releases/tag/v1.3.0) · [使用与排障](docs/guide.md) · [开发与打包](docs/build.md)
 
 作者 [文可颂](https://github.com/wenkesong-li) · [作者的公开仓库](https://github.com/wenkesong-li?tab=repositories) · [Chromier 软件仓库](https://github.com/wenkesong-li/chromier)
 
 **使用许可**　[源码可见，个人非商业使用](LICENSE)。未经书面授权，禁止二次开发、商用、再分发和使用 AI 软件或智能体编译、构建、打包本软件。独立第三方组件遵循其原许可。
+
+## v1.3.0 新功能
+
+- **拟真确定性指纹与防泄漏加固**　每个内嵌环境自动分配独立持久化指纹种子，支持一键随机生成自洽指纹（OS / 显卡 / CPU / 内存 / 分辨率），覆盖 Canvas、WebGL、AudioContext、ClientRects、字体度量与媒体设备脱敏；自动清洗默认 UA 中的非标准内核标识并补齐标准 3 品牌 Client Hints 与 `window.chrome`；本地代理隧道启用随机一次性鉴权、阻断代理侧私网访问与远程订阅 SSRF，断连时立即切断网络并关闭窗口。
+- **Cookie 管理、克隆、标签与多窗口协同**　内嵌浏览器新增 Cookie 与存储侧栏（查看/搜索/单删、导入导出 JSON 与 Netscape `cookies.txt`、一键清空站点数据）、真实网站图标、DevTools 开关与多搜索引擎起始页；管理端新增环境完整克隆（可选含登录态）、在线编辑名称/分组/标签/备注、多窗口一键平铺与全部关闭、批量一对一分配独立代理与同 IP 共享告警、单节点删除、手动配置快照备份与一键恢复。
+- **全局防窥与深浅色主题统一**　管理端与内嵌浏览器均支持一键防窥模式（隐藏缩略图、出口 IP、精确 GPS 与 Cookie 敏感值）；补齐内嵌浏览器工具栏与起始页深色模式，新增按内核/网络/状态筛选与多维度排序，扩展管理新增冲突权限拦截与风险分级提示。
 
 ## v1.2.0 新功能
 
@@ -57,11 +63,11 @@ macOS 和 Windows 的应用图标、管理器侧栏与内嵌起始页统一使�
 
 | 平台 | 正式版 |
 | --- | --- |
-| macOS · Apple 芯片 | [Chromier-1.2.0-arm64.zip](https://github.com/wenkesong-li/chromier/releases/download/v1.2.0/Chromier-1.2.0-arm64.zip) |
-| Windows x64 · 安装版 | [Chromier-1.2.0-windows-x64.msi](https://github.com/wenkesong-li/chromier/releases/download/v1.2.0/Chromier-1.2.0-windows-x64.msi) |
-| Windows x64 · 解压版 | [Chromier-1.2.0-windows-x64.zip](https://github.com/wenkesong-li/chromier/releases/download/v1.2.0/Chromier-1.2.0-windows-x64.zip) |
+| macOS · Apple 芯片 | [Chromier-1.3.0-arm64.zip](https://github.com/wenkesong-li/chromier/releases/download/v1.3.0/Chromier-1.3.0-arm64.zip) |
+| Windows x64 · 安装版 | [Chromier-1.3.0-windows-x64.msi](https://github.com/wenkesong-li/chromier/releases/download/v1.3.0/Chromier-1.3.0-windows-x64.msi) |
+| Windows x64 · 解压版 | [Chromier-1.3.0-windows-x64.zip](https://github.com/wenkesong-li/chromier/releases/download/v1.3.0/Chromier-1.3.0-windows-x64.zip) |
 
-从发布页下载对应安装包和 [SHA256SUMS.txt](https://github.com/wenkesong-li/chromier/releases/download/v1.2.0/SHA256SUMS.txt)。[校验文件](docs/build.md#校验下载)后，Mac 解压并将 Chromier.app 移至应用程序目录。Windows 可双击 MSI 安装，或将 ZIP 完整解压到固定的可写目录，运行顶层 Chromier.exe。两种 Windows 包均需要 WebView2 运行时。macOS 使用本地临时签名，未经 Apple 公证。Windows 未做发布者签名。请遵守设备的安全策略。
+从发布页下载对应安装包和 [SHA256SUMS.txt](https://github.com/wenkesong-li/chromier/releases/download/v1.3.0/SHA256SUMS.txt)。[校验文件](docs/build.md#校验下载)后，Mac 解压并将 Chromier.app 移至应用程序目录。Windows 可双击 MSI 安装，或将 ZIP 完整解压到固定的可写目录，运行顶层 Chromier.exe。两种 Windows 包均需要 WebView2 运行时。macOS 使用本地临时签名，未经 Apple 公证。Windows 未做发布者签名。请遵守设备的安全策略。
 
 ## 第一次使用
 

@@ -1,4 +1,5 @@
 use super::*;
+
 pub fn read(root: &Path) -> Res<Vec<V>> {
     let file = root.join("tasks.json");
     if !file.exists() {
@@ -6,6 +7,7 @@ pub fn read(root: &Path) -> Res<Vec<V>> {
     }
     Ok(serde_json::from_slice(&fs::read(file)?)?)
 }
+
 fn target(row: &V) -> Res<String> {
     let s = text(&row["value"]).trim();
     if s.is_empty() || s.len() > 8192 || s.chars().any(char::is_control) {
@@ -32,38 +34,61 @@ fn target(row: &V) -> Res<String> {
     u.query_pairs_mut().append_pair(key, s);
     Ok(u.into())
 }
-pub fn save(w: &Workspace, mut a: V) -> Res<V> {
-    if let Some(rows) = a.as_array_mut() {
-        for row in rows
-            .iter_mut()
-            .filter(|t| t.is_object() && t["id"].is_null())
-        {
-            row["id"] = json!(uuid());
-        }
-    }
+
+pub fn save(w: &Workspace, a: V) -> Res<V> {
     let rows = a.as_array().ok_or("任务格式错误")?;
+    if rows.len() > 200 {
+        return Err("任务数量不能超过 200 条".into());
+    }
     let mut ids = HashSet::new();
+    let mut clean_rows = Vec::with_capacity(rows.len());
     for row in rows {
-        let id = text(&row["id"]);
-        check_id(id)?;
-        if !ids.insert(id) || text(&row["name"]).trim().is_empty() {
+        let id = if row["id"].is_null() {
+            uuid()
+        } else {
+            let s = text(&row["id"]).to_string();
+            check_id(&s)?;
+            s
+        };
+        let name: String = text(&row["name"]).trim().chars().take(120).collect();
+        if !ids.insert(id.clone()) || name.is_empty() {
             return Err("请确认任务名称与编号".into());
         }
         target(row)?;
-        let targets = row["profiles"].as_array().ok_or("请选择环境")?;
-        if targets.is_empty() {
+        let raw_targets = row["profiles"].as_array().ok_or("请选择环境")?;
+        let mut profiles = Vec::new();
+        for t in raw_targets {
+            let pid = text(t);
+            check_id(pid)?;
+            if !w.db.profiles.iter().any(|p| p["id"] == pid) {
+                return Err("包含不存在的环境，请刷新后重试".into());
+            }
+            if !profiles.iter().any(|x: &String| x == pid) {
+                profiles.push(pid.to_string());
+            }
+        }
+        if profiles.is_empty() {
             return Err("请选择环境".into());
         }
-        for t in targets {
-            check_id(text(t))?;
-        }
+        // 白名单字段落盘，阻止前端注入冗余脏字段
+        clean_rows.push(json!({
+            "id": id,
+            "name": name,
+            "engine": text(&row["engine"]),
+            "value": text(&row["value"]).trim(),
+            "profiles": profiles,
+        }));
     }
-    storage::write(&w.db.root.join("tasks.json"), &serde_json::to_vec(rows)?)?;
-    Ok(a)
+    storage::write(
+        &w.db.root.join("tasks.json"),
+        &serde_json::to_vec(&clean_rows)?,
+    )?;
+    Ok(V::Array(clean_rows))
 }
+
 pub fn run(state: &Shared, app: &AppHandle, a: &V) -> Res<V> {
     let id = text(&a["profile"]);
-    let root = state.lock().unwrap().db.root.clone();
+    let root = lock_state(state).db.root.clone();
     let row = read(&root)?
         .into_iter()
         .find(|r| r["id"] == a["task"])

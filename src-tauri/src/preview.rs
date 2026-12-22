@@ -18,7 +18,7 @@ pub fn permission(request: bool) -> V {
 pub fn refresh(state: &Shared, app: &AppHandle, ids: &V) -> Res<V> {
     let mut native = vec![];
     {
-        let mut w = state.lock().unwrap();
+        let mut w = lock_state(state);
         for v in ids.as_array().ok_or("需要环境列表")? {
             let id = text(v);
             let Some(b) = w.active.get_mut(id) else {
@@ -51,9 +51,7 @@ pub fn refresh(state: &Shared, app: &AppHandle, ids: &V) -> Res<V> {
                 libc::free(ptr.cast());
                 s
             };
-            if state
-                .lock()
-                .unwrap()
+            if lock_state(state)
                 .active
                 .get(&id)
                 .is_some_and(|b| b.child.id() == pid && !b.closing)

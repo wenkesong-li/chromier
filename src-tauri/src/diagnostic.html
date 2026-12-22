@@ -5,8 +5,7 @@
   <title>Chromier 本地隐私检测</title>
   <body>
     <script>
-      // Only use test markers on this short-lived loopback origin. Never transmit
-      // storage contents, raw ICE candidates, canvas pixels or audio samples.
+      // 仅在短生命周期回环源运行检测标记，绝不上传任何用户数据
       const key = "local-check";
       const wait = (ms, value) =>
         new Promise((r) => setTimeout(() => r(value), ms));
@@ -16,6 +15,14 @@
         } catch {
           return null;
         }
+      }
+      function fnv1a(str) {
+        let h = 0x811c9dc5;
+        for (let i = 0; i < str.length; i++) {
+          h ^= str.charCodeAt(i);
+          h = Math.imul(h, 0x01000193);
+        }
+        return (h >>> 0).toString(16).padStart(8, "0");
       }
       async function database() {
         const req = indexedDB.open(key, 1);
@@ -120,24 +127,96 @@
           pc.close();
         }
       }
+      function canvasHash() {
+        try {
+          const c = document.createElement("canvas");
+          c.width = 200;
+          c.height = 48;
+          const ctx = c.getContext("2d");
+          if (!ctx) return { readable: null, hash: null };
+          ctx.fillStyle = "#f60";
+          ctx.fillRect(10, 4, 90, 26);
+          ctx.fillStyle = "#069";
+          ctx.font = "14px sans-serif";
+          ctx.fillText("Chromier-FP-1.2", 14, 24);
+          const url = c.toDataURL();
+          const img = ctx.getImageData(0, 0, 16, 16);
+          return {
+            readable: !!img,
+            hash: fnv1a(url),
+          };
+        } catch (e) {
+          return {
+            readable: e && e.name === "SecurityError" ? false : null,
+            hash: null,
+          };
+        }
+      }
+      async function audioHash() {
+        const Ctx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+        if (!Ctx) return null;
+        const ctx = new Ctx(1, 2048, 44100);
+        const osc = ctx.createOscillator();
+        osc.type = "triangle";
+        osc.frequency.value = 10000;
+        const comp = ctx.createDynamicsCompressor();
+        osc.connect(comp);
+        comp.connect(ctx.destination);
+        osc.start(0);
+        const buf = await ctx.startRendering();
+        const ch = buf.getChannelData(0);
+        let acc = "";
+        for (let i = 1000; i < 1032; i++) acc += ch[i].toFixed(6) + ",";
+        return fnv1a(acc);
+      }
+      function rectHash() {
+        const el = document.createElement("div");
+        el.style.cssText =
+          "position:absolute;left:-9999px;font:16px sans-serif;padding:2px 5px;";
+        el.textContent = "Chromier ClientRects Check 0123456789";
+        document.body.append(el);
+        try {
+          const r = el.getBoundingClientRect();
+          return fnv1a([r.width, r.height, r.x, r.y].map((v) => v.toFixed(5)).join(","));
+        } finally {
+          el.remove();
+        }
+      }
       (async () => {
-        const [stores, worker, rtc, ch] = await Promise.all([
-          storage(),
-          test(workerInfo),
-          test(localIce),
-          test(() => navigator.userAgentData.getHighEntropyValues(["model"])),
-        ]);
+        const [stores, worker, rtc, ch, aHash, mediaCount, notifPerm] =
+          await Promise.all([
+            storage(),
+            test(workerInfo),
+            test(localIce),
+            test(() => navigator.userAgentData.getHighEntropyValues(["model"])),
+            test(audioHash),
+            test(async () => {
+              if (!navigator.mediaDevices?.enumerateDevices) return null;
+              const list = await navigator.mediaDevices.enumerateDevices();
+              return list.length;
+            }),
+            test(async () => {
+              if (!navigator.permissions?.query) return null;
+              const s = await navigator.permissions.query({ name: "notifications" });
+              return s.state;
+            }),
+          ]);
         const canvas = () => document.createElement("canvas");
         const gl =
           canvas().getContext("webgl2") || canvas().getContext("webgl");
         const ext = gl?.getExtension("WEBGL_debug_renderer_info");
         const gpu = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : null;
-        const ctx = canvas().getContext("2d");
+        const gpuVendor = ext
+          ? gl.getParameter(ext.UNMASKED_VENDOR_WEBGL)
+          : null;
+        const cv = canvasHash();
         const data = {
           storage: stores,
           worker,
           rtc,
           ua: navigator.userAgent,
+          webdriver: !!navigator.webdriver,
+          chromeObj: typeof window.chrome === "object" && !!window.chrome,
           platform: navigator.platform,
           model: ch?.model,
           os: ch?.platform,
@@ -155,16 +234,15 @@
           frame: await test(frameInfo),
           gl: !!gl,
           gpu,
-          canvas: await test(async () => {
-            if (!ctx) return null;
-            try {
-              return !!ctx.getImageData(0, 0, 1, 1);
-            } catch (e) {
-              return e.name === "SecurityError" ? false : null;
-            }
-          }),
+          gpuVendor,
+          canvas: cv.readable,
+          canvasHash: cv.hash,
           audio: !!window.OfflineAudioContext,
+          audioHash: aHash,
+          rectHash: rectHash(),
           fonts: !!window.queryLocalFonts,
+          mediaCount,
+          notifPerm,
         };
         await fetch(location.pathname, {
           method: "POST",
