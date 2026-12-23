@@ -606,12 +606,14 @@ fn manage(state: &Shared, app: &AppHandle, op: &str, a: V) -> Res<V> {
     }
 
     let old = (w.db.profiles.clone(), w.db.feeds.clone());
+    let mut response = json!(true);
     match op {
         "assign" => bulk::assign(&mut w, &a)?,
         "hardwarePrivacy" => bulk::hardware(&mut w, &a)?,
         "followExit" => bulk::follow_exit(&mut w, &a)?,
         "editNodes" => bulk::edit(&mut w, &a)?,
         "deleteNodes" => bulk::delete_nodes(&mut w, &a)?,
+        "purgeFailedNodes" => response = bulk::purge_failed_nodes(&mut w, &a)?,
         "batchGroup" => bulk::batch_group(&mut w, &a)?,
         "batchRemove" => bulk::batch_remove(&mut w, &a)?,
         "clearProfileData" => {
@@ -751,7 +753,7 @@ fn manage(state: &Shared, app: &AppHandle, op: &str, a: V) -> Res<V> {
         w.db.feeds = old.1;
         return Err(e);
     }
-    Ok(json!(true))
+    Ok(response)
 }
 
 #[tauri::command]

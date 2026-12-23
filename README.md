@@ -4,11 +4,16 @@
 
 用一个中文桌面管理器打开多个独立的浏览器环境。每个环境可以有自己的浏览数据、启动网址、分组和代理。管理器使用 Tauri 与 Rust，默认调用本机 Google Chrome。正式版同时提供内嵌 Chromium，方便在地址栏旁查看当前出口。
 
-[下载 v1.3.0](https://github.com/wenkesong-li/chromier/releases/tag/v1.3.0) · [使用与排障](docs/guide.md) · [开发与打包](docs/build.md)
+[下载 v1.3.1](https://github.com/wenkesong-li/chromier/releases/tag/v1.3.1) · [使用与排障](docs/guide.md) · [开发与打包](docs/build.md)
 
 作者 [文可颂](https://github.com/wenkesong-li) · [作者的公开仓库](https://github.com/wenkesong-li?tab=repositories) · [Chromier 软件仓库](https://github.com/wenkesong-li/chromier)
 
 **使用许可**　[源码可见，个人非商业使用](LICENSE)。未经书面授权，禁止二次开发、商用、再分发和使用 AI 软件或智能体编译、构建、打包本软件。独立第三方组件遵循其原许可。
+
+## v1.3.1 新功能
+
+- **批量测试纯净度和延迟**　「批量测纯净度」升级为「批量测试纯净度和延迟」，并发探测出口纯净度、HTTPS 中位数延迟与服务器 TCP 延迟，结果持久化回显（超时节点高亮提示），按延迟排序综合利用 HTTPS 与 TCP 测速数据。
+- **一键剔除失效节点**　「代理与订阅」控制栏新增红色危险态「一键剔除失效节点」按钮，自动识别纯净度检测失败或 TCP 超时的节点，确认后一键清理并自动跳过已被环境绑定的节点，空来源自动移除。
 
 ## v1.3.0 新功能
 
@@ -63,11 +68,11 @@ macOS 和 Windows 的应用图标、管理器侧栏与内嵌起始页统一使�
 
 | 平台 | 正式版 |
 | --- | --- |
-| macOS · Apple 芯片 | [Chromier-1.3.0-arm64.zip](https://github.com/wenkesong-li/chromier/releases/download/v1.3.0/Chromier-1.3.0-arm64.zip) |
-| Windows x64 · 安装版 | [Chromier-1.3.0-windows-x64.msi](https://github.com/wenkesong-li/chromier/releases/download/v1.3.0/Chromier-1.3.0-windows-x64.msi) |
-| Windows x64 · 解压版 | [Chromier-1.3.0-windows-x64.zip](https://github.com/wenkesong-li/chromier/releases/download/v1.3.0/Chromier-1.3.0-windows-x64.zip) |
+| macOS · Apple 芯片 | [Chromier-1.3.1-arm64.zip](https://github.com/wenkesong-li/chromier/releases/download/v1.3.1/Chromier-1.3.1-arm64.zip) |
+| Windows x64 · 安装版 | [Chromier-1.3.1-windows-x64.msi](https://github.com/wenkesong-li/chromier/releases/download/v1.3.1/Chromier-1.3.1-windows-x64.msi) |
+| Windows x64 · 解压版 | [Chromier-1.3.1-windows-x64.zip](https://github.com/wenkesong-li/chromier/releases/download/v1.3.1/Chromier-1.3.1-windows-x64.zip) |
 
-从发布页下载对应安装包和 [SHA256SUMS.txt](https://github.com/wenkesong-li/chromier/releases/download/v1.3.0/SHA256SUMS.txt)。[校验文件](docs/build.md#校验下载)后，Mac 解压并将 Chromier.app 移至应用程序目录。Windows 可双击 MSI 安装，或将 ZIP 完整解压到固定的可写目录，运行顶层 Chromier.exe。两种 Windows 包均需要 WebView2 运行时。macOS 使用本地临时签名，未经 Apple 公证。Windows 未做发布者签名。请遵守设备的安全策略。
+从发布页下载对应安装包和 [SHA256SUMS.txt](https://github.com/wenkesong-li/chromier/releases/download/v1.3.1/SHA256SUMS.txt)。[校验文件](docs/build.md#校验下载)后，Mac 解压并将 Chromier.app 移至应用程序目录。Windows 可双击 MSI 安装，或将 ZIP 完整解压到固定的可写目录，运行顶层 Chromier.exe。两种 Windows 包均需要 WebView2 运行时。macOS 使用本地临时签名，未经 Apple 公证。Windows 未做发布者签名。请遵守设备的安全策略。
 
 ## 第一次使用
 

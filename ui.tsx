@@ -1143,6 +1143,28 @@ function App() {
   const chosen = visible.filter((n) => picks.includes(n.id));
   const targets = picks.length ? chosen : visible;
   const retry = targets.filter((n) => n.audit && n.audit.score == null);
+  const isNodeFailed = (n: any) =>
+    Boolean(n.audit?.error) ||
+    n.audit?.tcpMs === -1 ||
+    lat[n.id] === "超时";
+  const failedNodes = visible.filter(isNodeFailed);
+  const removableFailed = failedNodes.filter(
+    (n) => !(usageMap.get(n.id)?.length),
+  );
+  const nodeDelayValue = (n: any) => {
+    if (Number.isFinite(n.audit?.latency)) return n.audit.latency;
+    const raw = lat[n.id];
+    if (raw && /^\d+ ms$/.test(raw)) return Number.parseInt(raw, 10);
+    if (Number.isFinite(n.audit?.tcpMs) && n.audit.tcpMs >= 0)
+      return n.audit.tcpMs;
+    return 999999;
+  };
+  const nodeTcpLabel = (n: any) => {
+    if (lat[n.id]) return lat[n.id];
+    if (typeof n.audit?.tcpMs === "number")
+      return n.audit.tcpMs < 0 ? "超时" : n.audit.tcpMs + " ms";
+    return "TCP 测速";
+  };
 
   const scan = (rows) => {
     dismiss(false);
@@ -2545,10 +2567,10 @@ function App() {
                     >
                       <ShieldCheck />
                       {chosen.length
-                        ? "检测已选"
+                        ? "测已选纯净度与延迟"
                         : q
-                          ? "检测筛选结果"
-                          : "批量测纯净度"}{" "}
+                          ? "测筛选纯净度与延迟"
+                          : "批量测试纯净度和延迟"}{" "}
                       · {targets.length}
                     </button>
                     <button
@@ -2557,6 +2579,66 @@ function App() {
                       onClick={() => scan(retry)}
                     >
                       重试未评分 · {retry.length}
+                    </button>
+                    <button
+                      type="button"
+                      className="dangerGhost"
+                      disabled={!failedNodes.length || busy || scanning}
+                      title={
+                        !failedNodes.length
+                          ? "当前没有检测失败或超时的节点"
+                          : !removableFailed.length
+                            ? `当前 ${failedNodes.length} 个失效节点均已被环境绑定，请先解除绑定`
+                            : removableFailed.length < failedNodes.length
+                              ? `检测到 ${failedNodes.length} 个失效节点（其中 ${failedNodes.length - removableFailed.length} 个已被环境绑定将自动跳过）`
+                              : `一键删除 ${removableFailed.length} 个检测失败或 TCP 超时的节点`
+                      }
+                      onClick={() => {
+                        if (!removableFailed.length) {
+                          notify(
+                            `当前 ${failedNodes.length} 个失效节点均已被环境绑定，请先解除环境绑定后再剔除`,
+                            "error",
+                          );
+                          return;
+                        }
+                        const skippedCount =
+                          failedNodes.length - removableFailed.length;
+                        ask(
+                          `确认一键剔除当前列表中的 ${removableFailed.length} 个失效节点？` +
+                            (skippedCount > 0
+                              ? `（另有 ${skippedCount} 个失效节点已被环境绑定，将自动保留）`
+                              : ""),
+                          () =>
+                            run(async () => {
+                              const res = await call(
+                                "purgeFailedNodes",
+                                failedNodes.map((n) => n.id),
+                              );
+                              pick((prev) =>
+                                prev.filter(
+                                  (id) => !failedNodes.some((n) => n.id === id),
+                                ),
+                              );
+                              const removed = res?.removed ?? 0;
+                              const skipped = res?.skipped ?? 0;
+                              notify(
+                                `已剔除 ${removed} 个失效节点` +
+                                  (skipped > 0
+                                    ? `，跳过 ${skipped} 个已绑定节点`
+                                    : ""),
+                                "success",
+                              );
+                            }),
+                          {
+                            danger: true,
+                            confirmText: "确认剔除",
+                            title: "一键剔除失效节点",
+                          },
+                        );
+                      }}
+                    >
+                      <Eraser />
+                      一键剔除失效节点 · {failedNodes.length}
                     </button>
                     <select
                       className="filterSelect"
@@ -2649,7 +2731,7 @@ function App() {
                     </div>
                   )}
                   <small>
-                    每次并发 3 个节点，点击分数查看依据。已自动展示每个节点绑定的环境数量，帮助排查同 IP 关联风险。
+                    每次并发 3 个节点，同步测量出口纯净度、HTTPS 延迟与服务器 TCP 延迟；点击分数查看依据。已自动展示每个节点绑定的环境数量，帮助排查同 IP 关联风险。
                   </small>
                 </div>
               )}
@@ -2663,11 +2745,7 @@ function App() {
                     (a, b) => (b.audit?.score ?? -1) - (a.audit?.score ?? -1),
                   );
                 else if (feedSort === "delay")
-                  ns.sort(
-                    (a, b) =>
-                      (a.audit?.latency ?? 999999) -
-                      (b.audit?.latency ?? 999999),
-                  );
+                  ns.sort((a, b) => nodeDelayValue(a) - nodeDelayValue(b));
                 if (!ns.length) return null;
                 return (
                   <article key={f.id}>
@@ -2687,7 +2765,7 @@ function App() {
                       <button
                         type="button"
                         disabled={busy || scanning}
-                        title="检测此订阅内匹配的节点"
+                        title="同步检测此订阅内匹配节点的纯净度与延迟"
                         onClick={() => scan(ns)}
                       >
                         <ShieldCheck />
@@ -2845,9 +2923,12 @@ function App() {
                             <button
                               type="button"
                               title="测试服务器 TCP 延迟"
+                              className={
+                                nodeTcpLabel(n) === "超时" ? "dangerGhost" : ""
+                              }
                               onClick={() => ping(n)}
                             >
-                              {lat[n.id] || "TCP 测速"}
+                              {nodeTcpLabel(n)}
                             </button>
                             <Btn
                               icon={Trash2}

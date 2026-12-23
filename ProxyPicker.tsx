@@ -87,10 +87,21 @@ export function proxyCatalog(
     );
     const https = Number.isFinite(a?.latency);
     const raw = tcp[node.id];
-    const fallback =
+    const parsedRaw =
       raw && /^\d+ ms$/.test(raw) ? Number.parseInt(raw, 10) : null;
+    const savedTcp =
+      Number.isFinite(a?.tcpMs) && a.tcpMs >= 0 ? a.tcpMs : null;
+    const fallback = parsedRaw ?? savedTcp;
     const delay = https ? a.latency : fallback;
-    const timing = https ? delay + " ms" : raw ? "TCP " + raw : "未测速";
+    const timing = https
+      ? delay + " ms"
+      : raw
+        ? "TCP " + raw
+        : savedTcp != null
+          ? "TCP " + savedTcp + " ms"
+          : a?.tcpMs === -1
+            ? "TCP 超时"
+            : "未测速";
     const score = Number.isFinite(a?.score) ? a.score : null;
     const rating =
       states[direct ? "@direct" : node.id] ||

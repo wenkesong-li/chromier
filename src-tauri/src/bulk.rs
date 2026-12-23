@@ -158,6 +158,51 @@ pub fn delete_nodes(w: &mut Workspace, payload: &V) -> Res<()> {
     Ok(())
 }
 
+/// 一键剔除失效节点：自动跳过已被环境绑定的节点，返回实际剔除与跳过数量
+pub fn purge_failed_nodes(w: &mut Workspace, payload: &V) -> Res<V> {
+    if w.lists.is_some() || !w.refreshing.is_empty() {
+        return Err("请等待检测或订阅更新完成".into());
+    }
+    let ids = payload
+        .as_array()
+        .filter(|v| !v.is_empty())
+        .ok_or("没有可剔除的失效节点")?;
+    let requested: HashSet<&str> = ids.iter().filter_map(V::as_str).collect();
+    if requested.is_empty() {
+        return Err("没有可剔除的失效节点".into());
+    }
+    let bound: HashSet<&str> = w
+        .db
+        .profiles
+        .iter()
+        .map(|p| text(&p["proxy"]))
+        .filter(|s| !s.is_empty())
+        .collect();
+    let removable: HashSet<&str> = requested
+        .iter()
+        .copied()
+        .filter(|id| !bound.contains(id))
+        .collect();
+    let skipped = requested.len().saturating_sub(removable.len());
+    if removable.is_empty() {
+        return Err("所有失效节点均已被环境绑定，请先解除环境绑定后再剔除".into());
+    }
+    let mut removed = 0usize;
+    for feed in &mut w.db.feeds {
+        if let Some(nodes) = feed["nodes"].as_array_mut() {
+            let before = nodes.len();
+            nodes.retain(|n| !removable.contains(text(&n["id"])));
+            removed += before.saturating_sub(nodes.len());
+        }
+    }
+    w.db.feeds.retain(|f| {
+        f["nodes"]
+            .as_array()
+            .is_some_and(|nodes| !nodes.is_empty())
+    });
+    Ok(json!({ "removed": removed, "skipped": skipped }))
+}
+
 /// 批量修改环境的分组和标签（允许运行中在线修改）
 pub fn batch_group(w: &mut Workspace, payload: &V) -> Res<()> {
     let ids = payload["ids"]

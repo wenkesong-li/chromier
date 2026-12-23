@@ -28,8 +28,20 @@ async function scan(ids) {
       current.states[id] = "检测中";
       emit("changed");
       let result;
+      let tcpMs = null;
       try {
-        const response = await invoke("probe", id);
+        // 同步执行出口纯净度探测与 TCP 节点延迟测量
+        const [probeOutcome, pingOutcome] = await Promise.allSettled([
+          invoke("probe", id),
+          id === "@direct" ? Promise.resolve(null) : invoke("ping", id),
+        ]);
+        if (pingOutcome.status === "fulfilled" && typeof pingOutcome.value === "number") {
+          tcpMs = pingOutcome.value;
+        }
+        if (probeOutcome.status === "rejected") {
+          throw probeOutcome.reason;
+        }
+        const response = probeOutcome.value;
         result = report(response);
         const times = response.checks
           .map((x) => x.ms)
@@ -40,8 +52,14 @@ async function scan(ids) {
           result.latency = Math.round(
             (times[m] + times[Math.floor((times.length - 1) / 2)]) / 2,
           );
+        if (tcpMs !== null) result.tcpMs = tcpMs;
       } catch (e) {
-        result = { error: String(e), time: Date.now(), score: null };
+        result = {
+          error: String(e),
+          time: Date.now(),
+          score: null,
+          ...(tcpMs !== null ? { tcpMs } : {}),
+        };
       }
       if (current.cancelled) return;
       delete current.states[id];
