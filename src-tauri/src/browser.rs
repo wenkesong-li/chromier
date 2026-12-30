@@ -314,7 +314,7 @@ impl Browser {
             args.push("--disable-blink-features=AutomationControlled".into());
             if let Some(t) = &proxy {
                 args.push(format!("--proxy-server=http://127.0.0.1:{}", t.port));
-                args.push("--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1".into());
+                args.push("--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost".into());
             }
             if proxy.is_some()
                 || p["privacy"] == true
@@ -348,7 +348,7 @@ impl Browser {
             if let Some(t) = &proxy {
                 args.extend([
                     format!("--proxy-server=http://127.0.0.1:{}", t.port),
-                    "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1".into(),
+                    "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost".into(),
                     "--force-webrtc-ip-handling-policy=disable_non_proxied_udp".into(),
                 ]);
             } else {

@@ -29,6 +29,18 @@ pub fn is_restricted_ip(ip: IpAddr) -> bool {
     }
 }
 
+fn is_fake_ip_v4(v4: Ipv4Addr) -> bool {
+    let [a, b, _, _] = v4.octets();
+    a == 198 && (18..=19).contains(&b) // Benchmark / Clash & sing-box TUN fake-ip
+}
+
+fn is_fake_ip(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(v4) => is_fake_ip_v4(v4),
+        IpAddr::V6(v6) => v6.to_ipv4_mapped().is_some_and(is_fake_ip_v4),
+    }
+}
+
 fn is_restricted_v4(v4: Ipv4Addr) -> bool {
     let [a, b, _, _] = v4.octets();
     v4.is_loopback()
@@ -40,7 +52,7 @@ fn is_restricted_v4(v4: Ipv4Addr) -> bool {
         || v4.is_documentation()
         || a == 0
         || (a == 100 && (64..=127).contains(&b)) // CGNAT 100.64.0.0/10
-        || (a == 198 && (18..=19).contains(&b)) // Benchmark
+        || is_fake_ip_v4(v4)
 }
 
 /// 校验远程订阅地址合法性，阻止回环/内网 SSRF 和携带凭据的链接
@@ -69,7 +81,7 @@ pub fn validate_public_url(raw: &str) -> Res<Url> {
         let port = u.port_or_known_default().unwrap_or(443);
         if let Ok(addrs) = (host, port).to_socket_addrs() {
             for addr in addrs {
-                if is_restricted_ip(addr.ip()) {
+                if is_restricted_ip(addr.ip()) && !is_fake_ip(addr.ip()) {
                     return Err("安全策略禁止解析至本机或内网地址".into());
                 }
             }
@@ -129,6 +141,14 @@ fn uri(line: &str) -> Res<V> {
     } else {
         host.into()
     };
+    let skip_verify = matches!(
+        get("allowInsecure").to_ascii_lowercase().as_str(),
+        "1" | "true"
+    ) || matches!(get("insecure").to_ascii_lowercase().as_str(), "1" | "true")
+        || matches!(
+            get("skip-cert-verify").to_ascii_lowercase().as_str(),
+            "1" | "true"
+        );
     let mut x = json!({
         "name": name,
         "type": kind,
@@ -141,6 +161,7 @@ fn uri(line: &str) -> Res<V> {
         "network": get("type"),
         "tls": matches!(get("security"), "tls" | "reality") || get("tls") == "1",
         "sni": get("sni"),
+        "skip-cert-verify": skip_verify,
         "client-fingerprint": get("fp"),
         "flow": get("flow")
     });
@@ -226,6 +247,19 @@ fn convert(x: &V) -> Res<V> {
             .find(|s| !s.is_empty())
             .unwrap_or(server);
         out["tls"] = json!({"enabled": true, "server_name": sni});
+        let skip_verify = x["skip-cert-verify"] == true
+            || x["insecure"] == true
+            || matches!(
+                text(&x["skip-cert-verify"]).to_ascii_lowercase().as_str(),
+                "1" | "true"
+            )
+            || matches!(
+                text(&x["insecure"]).to_ascii_lowercase().as_str(),
+                "1" | "true"
+            );
+        if skip_verify && r.is_null() {
+            out["tls"]["insecure"] = json!(true);
+        }
         let fp = field("client-fingerprint");
         if !fp.is_empty() || !r.is_null() {
             let valid_fp = if fp.is_empty() { "chrome" } else { fp.as_str() };
@@ -388,15 +422,19 @@ pub async fn refresh(mut f: V, input: Option<String>) -> Res<V> {
 
 pub fn ping(n: &V) -> i64 {
     let t = Instant::now();
-    let Ok(addrs) = (
-        text(&n["server"]),
-        n["server_port"].as_u64().unwrap_or(0) as u16,
-    )
-        .to_socket_addrs()
+    let server = text(&n["server"]).trim().trim_matches(['[', ']']);
+    let is_ip = server.parse::<IpAddr>().is_ok();
+    let local_relay = matches!(text(&n["type"]), "http" | "socks");
+    let Ok(addrs) = (server, n["server_port"].as_u64().unwrap_or(0) as u16).to_socket_addrs()
     else {
         return -1;
     };
-    let mut valid = addrs.filter(|a| !is_restricted_ip(a.ip()));
+    let mut valid = addrs.filter(|a| {
+        let ip = a.ip();
+        !is_restricted_ip(ip)
+            || (!is_ip && is_fake_ip(ip))
+            || (local_relay && ip.is_loopback())
+    });
     if valid.any(|a| TcpStream::connect_timeout(&a, Duration::from_secs(4)).is_ok()) {
         t.elapsed().as_millis() as i64
     } else {
